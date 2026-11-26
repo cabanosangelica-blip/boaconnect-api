@@ -37,15 +37,15 @@ class SendVerificationRequest extends FormRequest
         }
 
         if ($channel === VerificationChannel::SMS) {
-
-            $recipient = preg_replace('/\s+/', '', $recipient);
+            $recipient = preg_replace('/[\s\-()]+/', '', $recipient);
 
             if (preg_match('/^09\d{9}$/', $recipient)) {
-
                 $recipient = '+63' . substr($recipient, 1);
-
+            } elseif (preg_match('/^9\d{9}$/', $recipient)) {
+                $recipient = '+63' . $recipient;
+            } elseif (preg_match('/^639\d{9}$/', $recipient)) {
+                $recipient = '+' . $recipient;
             }
-
         }
 
         $this->merge([

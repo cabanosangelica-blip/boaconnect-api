@@ -126,7 +126,7 @@ class VerificationService
 
                 false,
 
-                VerificationResult::TOO_MANY_ATTEMPTS->message(),
+                VerificationResult::MAX_ATTEMPTS->message(),
 
             );
 

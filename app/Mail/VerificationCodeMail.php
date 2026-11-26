@@ -52,7 +52,7 @@ class VerificationCodeMail extends Mailable implements ShouldQueue
 
                 'purpose' => $this->purpose,
 
-                'expires' => config('verification.otp.expire_after'),
+                'expires' => config('verification.otp.expires'),
 
             ],
         );

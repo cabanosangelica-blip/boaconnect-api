@@ -70,37 +70,43 @@ return new class extends Migration
             $table->index('transaction_hash');
         });
 
-        DB::statement("
-            ALTER TABLE blockchain_anchors
-            ADD CONSTRAINT chk_blockchain_anchor_source_type
-            CHECK (
-                (
-                    proof_type = 'document'
-                    AND document_file_id IS NOT NULL
-                    AND document_payment_id IS NULL
+        // MySQL-specific named CHECK constraints.
+        // SQLite test databases skip these statements because SQLite
+        // does not support ALTER TABLE ... ADD CONSTRAINT syntax.
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement("
+                ALTER TABLE blockchain_anchors
+                ADD CONSTRAINT chk_blockchain_anchor_source_type
+                CHECK (
+                    (
+                        proof_type = 'document'
+                        AND document_file_id IS NOT NULL
+                        AND document_payment_id IS NULL
+                    )
+                    OR
+                    (
+                        proof_type = 'payment'
+                        AND document_file_id IS NULL
+                        AND document_payment_id IS NOT NULL
+                    )
                 )
-                OR
-                (
-                    proof_type = 'payment'
-                    AND document_file_id IS NULL
-                    AND document_payment_id IS NOT NULL
+            ");
+
+            DB::statement("
+                ALTER TABLE blockchain_anchors
+                ADD CONSTRAINT chk_blockchain_anchor_status
+                CHECK (
+                    status IN ('pending', 'submitted', 'confirmed', 'failed', 'mismatch')
                 )
-            )
-        ");
+            ");
 
-        DB::statement("
-            ALTER TABLE blockchain_anchors
-            ADD CONSTRAINT chk_blockchain_anchor_status
-            CHECK (
-                status IN ('pending', 'submitted', 'confirmed', 'failed', 'mismatch')
-            )
-        ");
+            DB::statement("
+                ALTER TABLE blockchain_anchors
+                ADD CONSTRAINT chk_blockchain_anchor_version
+                CHECK (proof_version >= 1)
+            ");
+        }
 
-        DB::statement("
-            ALTER TABLE blockchain_anchors
-            ADD CONSTRAINT chk_blockchain_anchor_version
-            CHECK (proof_version >= 1)
-        ");
     }
 
     /**
