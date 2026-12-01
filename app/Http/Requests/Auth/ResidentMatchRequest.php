@@ -24,11 +24,55 @@ class ResidentMatchRequest extends FormRequest
     {
         return [
             'verification_token' => [
-
                 'required',
-
                 'uuid',
+            ],
 
+            'barangay_id' => [
+                'required',
+                'integer',
+                'exists:barangays,id',
+            ],
+
+            'household_no' => [
+                'required',
+                'string',
+                'max:50',
+            ],
+
+            'first_name' => [
+                'required',
+                'string',
+                'max:150',
+            ],
+
+            'middle_name' => [
+                'nullable',
+                'string',
+                'max:150',
+            ],
+
+            'last_name' => [
+                'required',
+                'string',
+                'max:150',
+            ],
+
+            'ext_name' => [
+                'nullable',
+                'string',
+                'max:50',
+            ],
+
+            'date_of_birth' => [
+                'required',
+                'date',
+                'before_or_equal:today',
+            ],
+
+            'sex' => [
+                'required',
+                'in:male,female',
             ],
         ];
     }

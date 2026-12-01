@@ -83,6 +83,8 @@ class UserResource extends JsonResource
 
             'mobile_number' => $this->mobile_number,
 
+            'email_mobile' => $this->email==null ? $this->mobile_number : $this->email,
+
             /*
             |--------------------------------------------------------------------------
             | Account Status
@@ -185,6 +187,10 @@ class UserResource extends JsonResource
                     ->format(
                         'Y-m-d H:i:s'
                     ),
+
+            'deleted_at' =>
+                optional($this->deleted_at)
+                    ->format('Y-m-d H:i:s'),
 
         ];
     }

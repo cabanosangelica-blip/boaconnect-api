@@ -13,53 +13,6 @@ use Illuminate\Validation\ValidationException;
 class DocumentApprovalService
 {
     /**
-     * Mark a pending request as under review.
-     */
-    // public function review(
-    //     DocumentRequest $request,
-    //     User $user,
-    // ): DocumentRequest {
-    //     return DB::transaction(function () use (
-    //         $request,
-    //         $user,
-    //     ) {
-
-    //         $request = $this->lockRequest($request);
-
-    //         if (! $request->isPending()) {
-    //             throw ValidationException::withMessages([
-    //                 'status' =>
-    //                     'Only pending requests can be placed under review.',
-    //             ]);
-    //         }
-
-    //         $request->markUnderReview();
-
-    //         $request->save();
-
-    //         $request->logs()->create([
-    //             'status' =>
-    //                 DocumentRequestStatus::UNDER_REVIEW,
-
-    //             'remarks' =>
-    //                 'Document request placed under review.',
-
-    //             'performed_by' =>
-    //                 $user->id,
-    //         ]);
-
-    //         return $request->fresh([
-    //             'documentType',
-    //             'resident',
-    //             'requestedFor',
-    //             'payments',
-    //             'files',
-    //             'logs',
-    //         ]);
-    //     });
-    // }
-
-    /**
      * Approve a request that is currently under review.
      */
     public function approve(

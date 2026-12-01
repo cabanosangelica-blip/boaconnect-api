@@ -44,19 +44,15 @@ class ComplaintController extends Controller
             ])
             ->latest('created_at');
 
-        if ($user->resident_id !== null) {
-            $query->where(
-                'resident_id',
-                $user->resident_id
-            );
+        if ($user->hasRole('Resident')) {
+            // Residents can only view their own complaints.
+            $query->where('resident_id', $user->resident_id);
         } elseif ($user->barangay_id !== null) {
-            $query->where(
-                'barangay_id',
-                $user->barangay_id
-            );
-        } elseif (
-            ! $user->hasRole('Super Administrator')
-        ) {
+            // Barangay officials and staff can view complaints
+            // filed within their assigned barangay.
+            $query->where('barangay_id', $user->barangay_id);
+        } elseif (! $user->hasRole('Super Administrator')) {
+            // Users without the appropriate scope cannot view complaints.
             $query->whereRaw('1 = 0');
         }
 
@@ -262,7 +258,7 @@ class ComplaintController extends Controller
          * Resident user:
          * only their own resident record.
          */
-        if ($user->resident_id !== null) {
+        if ($user->hasRole('Resident')) {
 
             $query->where(
                 'id',
@@ -289,11 +285,12 @@ class ComplaintController extends Controller
             );
 
         /*
-         * Super Administrator:
+         * Super Administrator / Administrator:
          * no additional barangay restriction.
          */
         } elseif (
-            ! $user->hasRole('Super Administrator')
+            ! $user->hasRole('Super Administrator') &&
+            ! $user->hasRole('Administrator')
         ) {
 
             $query->whereRaw('1 = 0');

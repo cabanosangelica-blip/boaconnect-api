@@ -86,27 +86,32 @@ class DocumentWalkInRequestController extends Controller
             );
 
         /*
-         * Move the walk-in request into the
-         * existing payment stage.
-         */
-        $documentRequest->markAwaitingPayment();
-        $documentRequest->save();
+        |--------------------------------------------------------------------------
+        | Record Walk-in Payment (if required)
+        |--------------------------------------------------------------------------
+        */
 
-        /*
-         * Create and record the cash payment.
-         */
-        $payment =
-            $this->documentPayments->createCashPayment(
-                $documentRequest
-            );
+        if ($documentRequest->requiresPayment()) {
 
-        $payment =
+            $documentRequest->markAwaitingPayment();
+            $documentRequest->save();
+
+            /*
+             * Create and record the cash payment.
+             */
+            $payment =
+                $this->documentPayments->createCashPayment(
+                    $documentRequest
+                );
+
             $this->documentPayments->recordCashPayment(
                 payment: $payment,
                 receivedBy: $user,
                 referenceNo:
                     $request->input('reference_no'),
             );
+
+        }
 
         $documentRequest->load([
             'documentType',

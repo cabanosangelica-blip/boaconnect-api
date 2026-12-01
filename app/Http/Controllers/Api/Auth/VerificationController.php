@@ -9,6 +9,8 @@ use App\Http\Requests\Auth\VerifyVerificationRequest;
 use App\Enums\VerificationChannel;
 use App\Enums\VerificationPurpose;
 
+use App\Models\PrivacyNoticeAcceptance;
+
 use App\Services\Verification\VerificationService;
 
 class VerificationController extends Controller
@@ -28,6 +30,14 @@ class VerificationController extends Controller
             'purpose',
             VerificationPurpose::class
         );
+
+        $acceptanceId = null;
+
+        if ($purpose === VerificationPurpose::REGISTER) {
+            $acceptanceId = PrivacyNoticeAcceptance::query()
+                ->where('acceptance_token', $request->acceptance_token)
+                ->value('id');
+        }
 
         if (! $this->verification->canResend(
 
@@ -63,6 +73,7 @@ class VerificationController extends Controller
             ),
 
             purpose: $purpose,
+            privacyNoticeAcceptanceId: $acceptanceId,
 
         );
 

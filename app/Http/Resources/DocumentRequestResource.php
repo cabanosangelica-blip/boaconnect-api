@@ -26,6 +26,8 @@ class DocumentRequestResource extends JsonResource
             'document_no' =>
                 $this->document_no,
 
+            'verification_uuid' => $this->verification_uuid,
+
             'status' =>
                 $this->status?->value,
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\ResidentRegistrationRequest;
 use App\Http\Requests\Auth\ResidentRegistrationResubmissionRequest;
+use App\Http\Requests\Auth\ResidentLinkRequest;
 use App\Http\Resources\Auth\AuthResource;
 use App\Services\ResidentAuth\ResidentRegistrationService;
 use App\Traits\ApiResponse;
@@ -26,6 +27,30 @@ class ResidentRegistrationController extends Controller
         );
 
         if (!$response->success) {
+            return $this->error(
+                $response->message,
+                [],
+                422
+            );
+        }
+
+        return $this->success(
+            $response->session
+                ? AuthResource::make($response->session)
+                : null,
+            $response->message
+        );
+    }
+
+    public function link(
+        ResidentLinkRequest $request,
+    ) {
+
+        $response = $this->service->linkExistingResident(
+            $request->validated()
+        );
+
+        if (! $response->success) {
             return $this->error(
                 $response->message,
                 [],

@@ -22,7 +22,7 @@ use App\Models\VerificationCode;
 
 class Resident extends Model
 {
-    protected $fillable = ['household_id', 'is_household_head', 'type_of_resident', 'philsys_card_no', 'last_name', 'first_name', 'middle_name', 'ext_name', 'date_of_birth', 'age', 'place_of_birth', 'res_mother_upon_birth', 'sex', 'gender', 'gender_other', 'civil_status', 'pregnant_woman', 'highest_educ_attainment', 'profession_occupation', 'email_address', 'mobile_no', 'tel_no', 'region_id', 'province_id', 'city_id', 'barangay_id', 'sitio_purok_id', 'sitio_purok', 'house_no', 'street_name', 'subdivision', 'zip_code', 'blood_type', 'height', 'weight', 'complexion', 'nationality', 'registered_voter', 'resident_voter', 'last_voted_yr', 'ethnicity_id', 'religion', 'religion_other', 'mother_fname', 'mother_midname', 'mother_lname', 'govt_asst_progam', 'govt_asst_progam_other', 'relationship_to_hh_head', 'source_of_income', 'source_of_income_other', 'monthly_income'];
+    protected $fillable = ['household_id', 'is_household_head', 'type_of_resident', 'philsys_card_no', 'last_name', 'first_name', 'middle_name', 'ext_name', 'date_of_birth', 'age', 'place_of_birth', 'res_mother_upon_birth', 'sex', 'gender', 'gender_other', 'civil_status', 'pregnant_woman', 'highest_educ_attainment', 'profession_occupation', 'email_address', 'mobile_no', 'profile_photo_path', 'tel_no', 'region_id', 'province_id', 'city_id', 'barangay_id', 'sitio_purok_id', 'sitio_purok', 'house_no', 'street_name', 'subdivision', 'zip_code', 'blood_type', 'height', 'weight', 'complexion', 'nationality', 'registered_voter', 'resident_voter', 'last_voted_yr', 'ethnicity_id', 'religion', 'religion_other', 'mother_fname', 'mother_midname', 'mother_lname', 'govt_asst_progam', 'govt_asst_progam_other', 'relationship_to_hh_head', 'source_of_income', 'source_of_income_other', 'monthly_income'];
 
     protected function casts(): array
     {
@@ -136,6 +136,11 @@ class Resident extends Model
     public function prenatalRecords(): HasMany
     {
         return $this->hasMany(PrenatalRecord::class);
+    }
+
+    public function contactUpdateRequests(): HasMany
+    {
+        return $this->hasMany(ResidentContactUpdateRequest::class);
     }
 
     public static function findByVerification(

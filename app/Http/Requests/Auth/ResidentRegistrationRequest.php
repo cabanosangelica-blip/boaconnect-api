@@ -153,12 +153,16 @@ class ResidentRegistrationRequest extends FormRequest
                 'nullable',
                 'email',
                 'max:255',
+                Rule::unique('residents', 'email_address'),
+                Rule::unique('users', 'email'),
             ],
 
             'mobile_no' => [
                 'nullable',
                 'string',
                 'max:20',
+                Rule::unique('residents', 'mobile_no'),
+                Rule::unique('users', 'mobile_number'),
             ],
 
             'tel_no' => [
@@ -509,6 +513,12 @@ class ResidentRegistrationRequest extends FormRequest
 
             'requested_household_no.exists' =>
                 'The household number was not found in the selected barangay.',
+
+            'email_address.unique' =>
+                'This email address is already registered to another resident or BOAConnect account.',
+
+            'mobile_no.unique' =>
+                'This mobile number is already registered to another resident or BOAConnect account.',
         ];
     }
 

@@ -53,7 +53,9 @@ class DocumentNumberService
             $lastDocumentNumber = DocumentRequest::withTrashed()
                 ->where('document_type_id', $documentType->id)
                 ->where('document_no', 'like', $prefix . '%')
-                ->orderByDesc('id')
+                ->orderByRaw(
+                    'CAST(SUBSTRING_INDEX(document_no, "-", -1) AS UNSIGNED) DESC'
+                )
                 ->value('document_no');
 
             $nextNumber = $lastDocumentNumber

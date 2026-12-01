@@ -22,13 +22,18 @@ class VerificationService
     public function send(
         string $recipient,
         VerificationChannel $channel,
-        VerificationPurpose $purpose
+        VerificationPurpose $purpose,
+        ?int $privacyNoticeAcceptanceId = null
     ): VerificationCode {
 
-        return DB::transaction(function () use (
+        $code = $this->generateCode();
+
+        $verification = DB::transaction(function () use (
             $recipient,
             $channel,
-            $purpose
+            $purpose,
+            $code,
+            $privacyNoticeAcceptanceId
         ) {
 
             $this->invalidatePreviousCodes(
@@ -36,10 +41,8 @@ class VerificationService
                 $purpose
             );
 
-            $code = $this->generateCode();
-
-            $verification = VerificationCode::create([
-
+            return VerificationCode::create([
+                'privacy_notice_acceptance_id' => $privacyNoticeAcceptanceId,
                 'recipient' => $recipient,
 
                 'channel' => $channel,
@@ -54,17 +57,16 @@ class VerificationService
 
             ]);
 
-            VerificationDriverFactory::make($channel)
-                ->send(
-                    recipient: $recipient,
-                    code: $code,
-                    purpose: $purpose->value,
-                );
-
-            return $verification;
-
         });
 
+        VerificationDriverFactory::make($channel)
+            ->send(
+                recipient: $recipient,
+                code: $code,
+                purpose: $purpose->value,
+            );
+
+        return $verification;
     }
 
     /**

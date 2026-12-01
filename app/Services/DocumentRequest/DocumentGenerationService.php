@@ -3,8 +3,10 @@
 namespace App\Services\DocumentRequest;
 
 use App\Models\DocumentRequest;
+use App\Models\DocumentLogo;
 use App\Models\User;
 
+use App\Services\DocumentLogo\DocumentLogoService;
 use App\Services\DocumentTemplateRenderer;
 
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -15,7 +17,8 @@ use Illuminate\Validation\ValidationException;
 class DocumentGenerationService
 {
     public function __construct(
-        protected DocumentTemplateRenderer $renderer
+        protected DocumentTemplateRenderer $renderer,
+        protected DocumentLogoService $documentLogoService
     ) {
     }
 
@@ -95,6 +98,21 @@ class DocumentGenerationService
                 $request
             );
 
+        /*
+        |--------------------------------------------------------------------------
+        | DOCUMENT LOGOS
+        |--------------------------------------------------------------------------
+        */
+
+        $leftLogo = $this->documentLogoService->activeLeftLogo(
+            $request->barangay_id
+        );
+
+        $rightLogo = $this->documentLogoService->activeRightLogo();
+
+        $logoLeft = $this->logoToDataUri($leftLogo);
+        $logoRight = $this->logoToDataUri($rightLogo);
+
 
         /*
         |--------------------------------------------------------------------------
@@ -127,11 +145,9 @@ class DocumentGenerationService
                  * once the existing Barangay logo fields
                  * are confirmed.
                  */
-                'logo_left' =>
-                    null,
+                'logo_left' => $logoLeft,
 
-                'logo_right' =>
-                    null,
+                'logo_right' => $logoRight,
             ]
         )->render();
 
@@ -158,5 +174,35 @@ class DocumentGenerationService
             'filesystems.document_disk',
             'local'
         );
+    }
+
+    protected function logoToDataUri(
+        ?DocumentLogo $logo
+    ): ?string {
+
+        if (! $logo) {
+            return null;
+        }
+
+        $disk = $this->disk();
+
+        if (! Storage::disk($disk)->exists($logo->file_path)) {
+            return null;
+        }
+
+        $contents = Storage::disk($disk)->get(
+            $logo->file_path
+        );
+
+        $mimeType = Storage::disk($disk)->mimeType(
+            $logo->file_path
+        );
+
+        if (! $mimeType || ! str_starts_with($mimeType, 'image/')) {
+            return null;
+        }
+
+        return 'data:' . $mimeType . ';base64,' .
+            base64_encode($contents);
     }
 }

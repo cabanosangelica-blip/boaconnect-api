@@ -31,9 +31,13 @@ class UserService
 
     public function paginate(array $filters): LengthAwarePaginator
     {
-        return User::query()
+        $query = User::query();
 
-            ->with([
+        if (($filters['account_status'] ?? 'active') === 'deleted') {
+            $query->onlyTrashed();
+        }
+
+        return $query->with([
                 'resident',
                 'resident.barangayOfficials.position',
                 'roles',
@@ -1147,6 +1151,20 @@ class UserService
             $user->delete();
 
         });
+    }
+
+    public function restore(int $id): User
+    {
+        $user = User::onlyTrashed()->findOrFail($id);
+
+        $user->restore();
+
+        return $user->load([
+            'resident',
+            'resident.barangayOfficials.position',
+            'roles',
+            'officialPosition',
+        ]);
     }
 
     /*

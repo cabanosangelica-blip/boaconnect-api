@@ -9,7 +9,12 @@ use App\Http\Controllers\Api\Auth\VerificationController;
 use App\Http\Controllers\Api\Auth\ResidentMatchController;
 use App\Http\Controllers\Api\Auth\ResidentRegistrationController;
 use App\Http\Controllers\Api\Auth\ResidentLoginController;
+use App\Http\Controllers\Api\Auth\ResidentProfileController;
+use App\Http\Controllers\Api\Auth\ResidentContactUpdateController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\AnnouncementController;
+use App\Http\Controllers\Api\DocumentLogoController;
+use App\Http\Controllers\Api\ResidentAnnouncementController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\SigningCertificateController;
 use App\Http\Controllers\Api\OptionController;
@@ -21,6 +26,7 @@ use App\Http\Controllers\Api\DocumentTypeRequirementController;
 use App\Http\Controllers\Api\DocumentTemplateController;
 use App\Http\Controllers\Api\DocumentTypeFieldController;
 use App\Http\Controllers\Api\HouseholdController;
+use App\Http\Controllers\Api\HouseholdProfilePrintController;
 use App\Http\Controllers\Api\ResidentController;
 use App\Http\Controllers\Api\PSGCController;
 use App\Http\Controllers\Api\DocumentApprovalController;
@@ -36,6 +42,7 @@ use App\Http\Controllers\Api\DocumentRequestAttachmentController;
 use App\Http\Controllers\Api\DocumentRequestResidentReleaseController; 
 use App\Http\Controllers\Api\DocumentVerificationController;
 use App\Http\Controllers\Api\DocumentWalkInRequestController;
+use App\Http\Controllers\Api\DocumentPickupPreparationController;
 use App\Http\Controllers\Api\PayMongoWebhookController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\ComplaintController;
@@ -51,12 +58,25 @@ use App\Http\Controllers\Api\PrenatalRecordController;
 use App\Http\Controllers\Api\ChildNutritionMonitoringController;
 use App\Http\Controllers\Api\ChildNutritionSettingController;
 use App\Http\Controllers\Api\PaymentCollectionController;
+use App\Http\Controllers\Api\PrivacyNoticeController;
+use App\Http\Controllers\Api\ResidentProfilePrintController;
+use App\Http\Controllers\Api\NotificationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return "<center><h4>BOAConnect API</h4></center>";
 });
 Route::post('/login', LoginController::class);
+
+Route::get('/privacy-notice', [
+    PrivacyNoticeController::class,
+    'show',
+]);
+
+Route::post(
+    '/privacy-notice/accept',
+    [PrivacyNoticeController::class, 'store']
+);
 
 Route::prefix('auth')->group(function () {
 
@@ -73,6 +93,8 @@ Route::prefix('auth')->group(function () {
 
     Route::prefix('resident')->group(function () {
         Route::post('/match', ResidentMatchController::class);
+        Route::post('/contact-update-request', ResidentContactUpdateController::class);
+        Route::post('/link', [ResidentRegistrationController::class, 'link']);
         Route::post('/register', ResidentRegistrationController::class);
         Route::post('/login', ResidentLoginController::class);
     });
@@ -105,6 +127,28 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('/logout', LogoutController::class);
 
+    /*
+    |--------------------------------------------------------------------------
+    | Notifications
+    |--------------------------------------------------------------------------
+    */
+
+    Route::prefix('notifications')
+        ->controller(NotificationController::class)
+        ->group(function () {
+
+            Route::get('/', 'index');
+
+            Route::get('/unread-count', 'unreadCount');
+
+            Route::patch('/read-all', 'markAllAsRead');
+
+            Route::patch('/{id}/read', 'markAsRead');
+
+            Route::delete('/{id}', 'destroy');
+
+        });
+
     /* Options */
     Route::prefix('options')->controller(OptionController::class)->group(function () {
         // Route::get('/', 'index');
@@ -129,6 +173,21 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post(
         '/auth/resident/resubmit',
         [ResidentRegistrationController::class, 'resubmit']
+    );
+
+    Route::put(
+        '/auth/resident/profile',
+        [ResidentProfileController::class, 'update']
+    )->name('resident.profile.update');
+
+    Route::post(
+        '/auth/resident/profile/photo',
+        [ResidentProfileController::class, 'uploadPhoto']
+    );
+
+    Route::get(
+        '/auth/resident/profile/photo',
+        [ResidentProfileController::class, 'showPhoto']
     );
 });
 
@@ -179,6 +238,7 @@ Route::middleware(['auth:sanctum', 'onboarding.complete'])->group(function () {
 
     Route::post('/signing-certificates', [SigningCertificateController::class, 'store']);
     Route::get('/signing-certificates', [SigningCertificateController::class, 'index']);
+    Route::delete('/signing-certificates/{certificate}', [SigningCertificateController::class, 'destroy']);
 
     Route::prefix('admin/signing-certificates')
         ->middleware('permission:' . Permissions::SIGNING_CERTIFICATE_MANAGE)
@@ -193,6 +253,7 @@ Route::middleware(['auth:sanctum', 'onboarding.complete'])->group(function () {
     Route::apiResource('users', UserController::class);
     Route::post('users/{user}/reset-password', [UserController::class, 'resetPassword']);
     Route::patch('users/{user}/status', [UserController::class, 'toggleStatus']);
+    Route::patch('users/{id}/restore', [UserController::class, 'restore']);
 
     /* Barangay */
     Route::get('/barangays/options', [
@@ -249,6 +310,10 @@ Route::middleware(['auth:sanctum', 'onboarding.complete'])->group(function () {
     );
 
     /* Household */
+    Route::get(
+    '/households/{household}/print',
+        HouseholdProfilePrintController::class
+    );
     Route::apiResource('households', HouseholdController::class);
     Route::get('/household-numbers', [HouseholdController::class, 'householdNumbers']);
 
@@ -257,12 +322,54 @@ Route::middleware(['auth:sanctum', 'onboarding.complete'])->group(function () {
         '/residents/available-residents-for-user',
         [ResidentController::class, 'availableResidentsForUser']
     );
+    
     Route::get(
         '/residents/resident-registrations',
         [ResidentController::class, 'residentRegistrations']
     );
+
+    Route::get(
+        '/residents/available-for-walk-in',
+        [ResidentController::class, 'availableForWalkIn']
+    )->middleware('role:Secretary');
+
+    Route::get(
+        '/residents/demographic-list',
+        [ResidentController::class, 'demographicResidents']
+    )->name('residents.demographic-list');
+
+    Route::get(
+        '/residents/demographic-print-list',
+        [ResidentController::class, 'demographicResidentsForPrint']
+    )->name('residents.demographic-print-list');
+
     Route::put('/residents/update-household/{resident}', [ResidentController::class, 'updateResidentHousehold']);
+
     Route::put('/residents/reject-registration/{resident}', [ResidentController::class, 'rejectResidentRegistration']);
+
+    Route::get(
+        '/residents/{resident}/print',
+        ResidentProfilePrintController::class
+    );
+
+    Route::prefix('residents/contact-update-requests')
+        ->middleware('role:Secretary')
+        ->group(function () {
+            Route::get('/', [
+                ResidentController::class,
+                'contactUpdateRequests',
+            ]);
+
+            Route::post('/{contactUpdateRequest}/approve', [
+                ResidentController::class,
+                'approveContactUpdateRequest',
+            ]);
+
+            Route::post('/{contactUpdateRequest}/reject', [
+                ResidentController::class,
+                'rejectContactUpdateRequest',
+            ]);
+        });
 
     Route::apiResource('residents', ResidentController::class);
 
@@ -280,6 +387,11 @@ Route::middleware(['auth:sanctum', 'onboarding.complete'])->group(function () {
     )
         ->middleware('permission:' . Permissions::AUDIT_LOG_VIEW)
         ->name('barangay-officials.audit-history');
+
+    Route::get(
+        'barangay-officials/my-barangay',
+        [BarangayOfficialController::class, 'myBarangay']
+    )->name('barangay-officials.my-barangay');
     
     Route::apiResource('barangay-officials', BarangayOfficialController::class);
 
@@ -324,9 +436,32 @@ Route::middleware(['auth:sanctum', 'onboarding.complete'])->group(function () {
     Route::get('/my-household/members', [
         HouseholdController::class,
         'members',
-    ])
-        // ->middleware('permission:' . Permissions::MY_REQUEST_CREATE)
-        ->name('my-household.members');
+    ])->name('my-household.members');
+
+    Route::put('/my-household/authorized-member', [
+        HouseholdController::class,
+        'assignAuthorizedMember',
+    ])->name('my-household.authorized-member.assign');
+
+    Route::delete('/my-household/authorized-member', [
+        HouseholdController::class,
+        'revokeAuthorizedMember',
+    ])->name('my-household.authorized-member.revoke');
+
+    Route::post('/my-household/members', [
+        HouseholdController::class,
+        'storeMember',
+    ])->name('my-household.members.store');
+
+    Route::put(
+        '/my-household/members/{member}',
+        [HouseholdController::class, 'updateMember']
+    )->name('my-household.members.update');
+
+    Route::get('/my-household/members/{member}', [
+        HouseholdController::class,
+        'memberDetails',
+    ])->name('my-household.members.show');
 
     Route::prefix('document-requests')
         ->group(function () {
@@ -375,6 +510,36 @@ Route::middleware(['auth:sanctum', 'onboarding.complete'])->group(function () {
                 ->name(
                     'document-requests.preview'
                 );
+
+            Route::post(
+                '/{documentRequest}/pickup/prepare',
+                [
+                    DocumentPickupPreparationController::class,
+                    'store',
+                ]
+            )
+                ->middleware(
+                    'permission:' .
+                    Permissions::DOCUMENT_REQUEST_PROCESS .
+                    '|' .
+                    Permissions::DOCUMENT_REQUEST_SIGN
+                )
+                ->name('document-requests.pickup.prepare');
+
+            Route::post(
+                '/{documentRequest}/pickup/confirm-signature',
+                [
+                    DocumentPickupPreparationController::class,
+                    'confirmManualSignature',
+                ]
+            )
+                ->middleware(
+                    'permission:' .
+                    Permissions::DOCUMENT_REQUEST_PROCESS .
+                    '|' .
+                    Permissions::DOCUMENT_REQUEST_SIGN
+                )
+                ->name('document-requests.pickup.confirm-signature');
 
             Route::post('/{documentRequest}/sign', [
                 DocumentSignatureController::class,
@@ -727,6 +892,101 @@ Route::middleware(['auth:sanctum', 'onboarding.complete'])->group(function () {
             Route::get('/', 'index');
             Route::get('/summary', 'summary');
             Route::get('/{id}', 'show');
+        });
+
+    // Announcement Management
+    Route::middleware('permission:announcements.view')->group(function () {
+        Route::get('announcements', [AnnouncementController::class, 'index']);
+        Route::get('announcements/{announcement}', [AnnouncementController::class, 'show']);
+        Route::get(
+            'announcements/{announcement}/image',
+            [AnnouncementController::class, 'image']
+        )->name('announcements.image');
+
+        Route::get(
+            'announcements/{announcement}/attachment',
+            [AnnouncementController::class, 'attachment']
+        )->name('announcements.attachment');
+    });
+
+    Route::middleware('permission:announcements.create')->group(function () {
+        Route::post('announcements', [AnnouncementController::class, 'store']);
+    });
+
+    Route::middleware('permission:announcements.edit')->group(function () {
+        Route::put('announcements/{announcement}', [AnnouncementController::class, 'update']);
+        Route::patch('announcements/{announcement}', [AnnouncementController::class, 'update']);
+    });
+
+    Route::middleware('permission:announcements.publish')->group(function () {
+        Route::post('announcements/{announcement}/publish', [AnnouncementController::class, 'publish']);
+    });
+
+    Route::middleware('permission:announcements.archive')->group(function () {
+        Route::post('announcements/{announcement}/archive', [AnnouncementController::class, 'archive']);
+    });
+
+    Route::middleware('permission:announcements.delete')->group(function () {
+        Route::delete('announcements/{announcement}', [AnnouncementController::class, 'destroy']);
+    });
+
+    // Document Logo
+    Route::prefix('document-logos')
+        ->name('document-logos.')
+        ->middleware('permission:' . Permissions::DOCUMENT_LOGO_VIEW)
+        ->group(function () {
+            Route::get('/', [DocumentLogoController::class, 'index'])
+                ->name('index');
+
+            Route::get('/{documentLogo}', [DocumentLogoController::class, 'show'])
+                ->name('show');
+
+            Route::get('/{documentLogo}/image', [DocumentLogoController::class, 'image'])
+                ->name('image');
+
+            Route::post('/', [DocumentLogoController::class, 'store'])
+                ->middleware('permission:' . Permissions::DOCUMENT_LOGO_CREATE)
+                ->name('store');
+
+            Route::put('/{documentLogo}', [DocumentLogoController::class, 'update'])
+                ->middleware('permission:' . Permissions::DOCUMENT_LOGO_EDIT)
+                ->name('update');
+
+            Route::patch('/{documentLogo}/activate', [DocumentLogoController::class, 'activate'])
+                ->middleware('permission:' . Permissions::DOCUMENT_LOGO_ACTIVATE)
+                ->name('activate');
+
+            Route::patch('/{documentLogo}/deactivate', [DocumentLogoController::class, 'deactivate'])
+                ->middleware('permission:' . Permissions::DOCUMENT_LOGO_ACTIVATE)
+                ->name('deactivate');
+
+            Route::delete('/{documentLogo}', [DocumentLogoController::class, 'destroy'])
+                ->middleware('permission:' . Permissions::DOCUMENT_LOGO_DELETE)
+                ->name('destroy');
+        });
+
+    Route::prefix('resident')
+        ->name('resident.')
+        ->group(function () {
+            Route::get('announcements', [
+                ResidentAnnouncementController::class,
+                'index',
+            ])->name('announcements.index');
+
+            Route::get('announcements/{announcement}', [
+                ResidentAnnouncementController::class,
+                'show',
+            ])->name('announcements.show');
+
+            Route::get('announcements/{announcement}/image', [
+                ResidentAnnouncementController::class,
+                'image',
+            ])->name('announcements.image');
+
+            Route::get('announcements/{announcement}/attachment', [
+                ResidentAnnouncementController::class,
+                'attachment',
+            ])->name('announcements.attachment');
         });
 
 });

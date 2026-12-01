@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use App\Enums\HouseholdType;
 use App\Enums\HouseholdUnit;
+use App\Enums\TenureStatus;
 use App\Models\Region;
 use App\Models\Province;
 use App\Models\City;
@@ -28,6 +29,7 @@ class Household extends Model
         'no_of_hh_member',
         'no_of_migrant',
         'household_no',
+        'authorized_member_id',
         'household_type',
         'household_type_other',
         'tenure_status',
@@ -40,6 +42,7 @@ class Household extends Model
 
     protected $casts = [
         'household_type' => HouseholdType::class,
+        'tenure_status' => TenureStatus::class,
         'household_unit' => HouseholdUnit::class,
     ];
 
@@ -71,5 +74,19 @@ class Household extends Model
     public function residents()
     {
         return $this->hasMany(Resident::class, 'household_id');
+    }
+
+    public function householdHead()
+    {
+        return $this->hasOne(Resident::class, 'household_id')
+            ->where('is_household_head', true);
+    }
+
+    public function authorizedMember()
+    {
+        return $this->belongsTo(
+            Resident::class,
+            'authorized_member_id'
+        );
     }
 }

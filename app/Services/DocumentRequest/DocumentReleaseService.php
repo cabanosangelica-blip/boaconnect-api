@@ -7,9 +7,11 @@ use App\Enums\DocumentDeliveryMethod;
 
 use App\Models\DocumentRequest;
 use App\Models\User;
+use App\Notifications\DocumentRequest\DocumentReleasedInApp;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class DocumentReleaseService
 {
@@ -23,7 +25,7 @@ class DocumentReleaseService
         User $user,
         ?string $remarks = null,
     ): DocumentRequest {
-        return DB::transaction(function () use (
+        $document = DB::transaction(function () use (
             $request,
             $user,
             $remarks,
@@ -61,6 +63,11 @@ class DocumentReleaseService
                 'releaser',
             ]);
         });
+
+        // Notify only after the transaction succeeds.
+        $this->notifyDocumentReleased($document);
+
+        return $document;
     }
 
     /**
@@ -71,7 +78,7 @@ class DocumentReleaseService
         DocumentRequest $request,
         User $user,
     ): DocumentRequest {
-        return DB::transaction(function () use (
+        $document = DB::transaction(function () use (
             $request,
             $user,
         ) {
@@ -131,6 +138,11 @@ class DocumentReleaseService
                 'releaser',
             ]);
         });
+
+        // Notify only after the transaction succeeds.
+        $this->notifyDocumentReleased($document);
+
+        return $document;
     }
 
     /**
@@ -175,5 +187,23 @@ class DocumentReleaseService
             ->whereKey($request->id)
             ->lockForUpdate()
             ->firstOrFail();
+    }
+
+    protected function notifyDocumentReleased(
+        ?DocumentRequest $document
+    ): void {
+        if (! $document) {
+            return;
+        }
+
+        try {
+            $document->loadMissing('resident.user');
+
+            $document->resident?->user?->notify(
+                new DocumentReleasedInApp($document)
+            );
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 }

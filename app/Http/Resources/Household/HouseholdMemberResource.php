@@ -23,6 +23,17 @@ class HouseholdMemberResource extends JsonResource
 
             'relationship_to_hh_head_name' =>
                 $this->relationship_to_hh_head_name,
-        ];
+
+            'is_household_head' =>
+                (bool) $this->is_household_head,
+
+            'registration_status' =>
+                $this->householdRegistration?->status,
+
+            'is_authorized_member' =>
+                (int) $this->household?->authorized_member_id === (int) $this->id,
+
+            'has_account' => $this->user !== null,
+        ];    
     }
 }

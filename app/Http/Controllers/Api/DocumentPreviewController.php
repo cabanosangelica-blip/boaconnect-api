@@ -70,6 +70,19 @@ class DocumentPreviewController extends Controller
 
         $chairperson = $chairpersons->first();
 
+        // Assign document signing date only once.
+        DocumentRequest::query()
+            ->whereKey($documentRequest->id)
+            ->whereNull('document_signing_date')
+            ->update([
+                'document_signing_date' => today(),
+            ]);
+
+        // Retrieve the persisted date.
+        $documentRequest->document_signing_date = DocumentRequest::query()
+            ->whereKey($documentRequest->id)
+            ->value('document_signing_date');
+
         // Persist verification UUID
         if (! $documentRequest->verification_uuid) {
             $documentRequest->verification_uuid = (string) Str::uuid();

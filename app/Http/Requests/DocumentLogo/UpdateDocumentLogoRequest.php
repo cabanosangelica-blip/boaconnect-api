@@ -1,12 +1,11 @@
 <?php
 
-namespace App\Http\Requests\Auth;
+namespace App\Http\Requests\DocumentLogo;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rules\Password;
 
-class ResidentRegistrationRequest extends FormRequest
+class UpdateDocumentLogoRequest extends FormRequest
 {
     /**
      * Determine if the user is authorized to make this request.
@@ -24,25 +23,28 @@ class ResidentRegistrationRequest extends FormRequest
     public function rules(): array
     {
         return [
-
-            'verification_token' => [
-
+            'name' => [
+                'sometimes',
                 'required',
-
-                'uuid',
-
+                'string',
+                'max:255',
             ],
 
-            'password' => [
-
+            'file' => [
+                'sometimes',
                 'required',
-
-                'confirmed',
-
-                Password::defaults(),
-
+                'image',
+                'mimes:jpg,jpeg,png,webp',
+                'max:5120',
             ],
 
+            'position' => [
+                'prohibited',
+            ],
+
+            'barangay_id' => [
+                'prohibited',
+            ],
         ];
     }
 }

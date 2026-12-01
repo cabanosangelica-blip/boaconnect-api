@@ -362,9 +362,8 @@ class ComplaintAuthorizationService
 
         // Resident can upload attachments
         // to their own complaint.
-        if ($user->resident) {
-            return $complaint->resident_id ===
-                $user->resident->id;
+        if ($user->hasRole('Resident')) {
+            return $complaint->resident_id === $user->resident_id;
         }
 
         // Barangay staff / administrators
@@ -454,24 +453,25 @@ class ComplaintAuthorizationService
          * Residents can only access complaints
          * belonging to their own resident record.
          */
-        if ($user->resident_id !== null) {
-            return $user->resident_id ===
-                $complaint->resident_id;
+        if ($user->hasRole('Resident')) {
+            return $user->resident_id !== null
+                && (int) $user->resident_id === (int) $complaint->resident_id;
         }
 
         /*
-         * Barangay users can only access complaints
-         * belonging to their own barangay.
-         *
-         * Super Admin users without a barangay
-         * assignment can access all complaints.
+         * Barangay officials and staff can access
+         * complaints belonging to their assigned barangay.
          */
-        if ($user->barangay_id === null && ($user->hasRole('Super Administrator') || $user->hasRole('Administrator')) ) {
-            return true;
+        if ($user->barangay_id !== null) {
+            return (int) $user->barangay_id === (int) $complaint->barangay_id;
         }
 
-        return $user->barangay_id ===
-            $complaint->barangay_id;
+        /*
+         * Super Administrators and Administrators
+         * without a barangay assignment can access all complaints.
+         */
+        return $user->hasRole('Super Administrator')
+            || $user->hasRole('Administrator');
     }
 
     protected function canManageComplaint(

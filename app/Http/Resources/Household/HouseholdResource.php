@@ -77,26 +77,37 @@ class HouseholdResource extends JsonResource
 
             'household_no' => $this->household_no,
 
-            'household_type' =>
-                $this->household_type?->value,
+            'household_type' => $this->household_type?->value,
+            'household_type_name' => $this->household_type?->label(),
 
             'household_type_other' =>
                 $this->household_type_other,
 
-            'tenure_status' =>
-                $this->tenure_status,
+            'tenure_status' => $this->tenure_status,
+            'tenure_status_name' => $this->tenure_status?->label(),
 
             'tenure_status_other' =>
                 $this->tenure_status_other,
 
-            'household_unit' =>
-                $this->household_unit?->value,
+            'household_unit' => $this->household_unit?->value,
+            'household_unit_name' => $this->household_unit?->label(),
 
             'household_unit_other' =>
                 $this->household_unit_other,
 
             'household_name' =>
                 $this->household_name ?? 'n/a',
+
+            'household_head' => $this->householdHead
+                ? collect([
+                    $this->householdHead->first_name,
+                    $this->householdHead->middle_name,
+                    $this->householdHead->last_name,
+                    $this->householdHead->ext_name,
+                ])
+                    ->filter(fn ($value) => filled($value))
+                    ->implode(' ')
+                : 'Not Assigned',
 
             'monthly_income' =>
                 $this->monthly_income,

@@ -7,12 +7,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 use App\Enums\VerificationChannel;
 use App\Enums\VerificationPurpose;
+use App\Models\PrivacyNoticeAcceptance;
 
 class VerificationCode extends Model
 {
     protected $fillable = [
 
         'user_id',
+        'privacy_notice_acceptance_id',
 
         'recipient',
 
@@ -48,6 +50,14 @@ class VerificationCode extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function privacyNoticeAcceptance(): BelongsTo
+    {
+        return $this->belongsTo(
+            PrivacyNoticeAcceptance::class,
+            'privacy_notice_acceptance_id'
+        );
     }
 
     public function isExpired(): bool

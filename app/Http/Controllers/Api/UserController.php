@@ -105,6 +105,16 @@ class UserController extends Controller
         );
     }
 
+    public function restore(int $id)
+    {
+        return $this->success(
+            new UserResource(
+                $this->service->restore($id)
+            ),
+            'User restored successfully.'
+        );
+    }
+
     public function toggleStatus(User $user)
     {
         return $this->success(

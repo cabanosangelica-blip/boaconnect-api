@@ -32,6 +32,11 @@ class UserIndexRequest extends BaseIndexRequest
                 'integer',
                 Rule::exists('roles', 'id'),
             ],
+
+            'account_status' => [
+                'nullable',
+                'in:active,deleted',
+            ],
         ];
     }
 

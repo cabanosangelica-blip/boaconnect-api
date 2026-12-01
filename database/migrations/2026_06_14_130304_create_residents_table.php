@@ -41,8 +41,8 @@ return new class extends Migration
             $table->string('subdivision', 100)->nullable();
             $table->string('zip_code', 10)->nullable();
             $table->char('blood_type', 10)->nullable();
-            $table->decimal('height', 5, 2)->default(0);
-            $table->decimal('weight', 5, 2)->default(0);
+            $table->decimal('height', 5, 2)->nullable()->default(0);
+            $table->decimal('weight', 5, 2)->nullable()->default(0);
             $table->enum('complexion', ['fair', 'medium', 'dark'])->nullable();
             $table->string('nationality', 50);
             $table->boolean('registered_voter')->default(false);

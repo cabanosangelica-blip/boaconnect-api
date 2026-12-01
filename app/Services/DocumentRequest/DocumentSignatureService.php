@@ -3,6 +3,7 @@
 namespace App\Services\DocumentRequest;
 
 use App\Constants\Roles;
+use App\Enums\DocumentDeliveryMethod;
 use App\Enums\DocumentRequestStatus;
 use App\Jobs\CreateDocumentBlockchainAnchor;
 
@@ -11,6 +12,7 @@ use App\Models\DocumentRequest;
 use App\Models\User;
 
 use App\Models\UserSigningCertificate;
+use App\Notifications\DocumentRequest\DocumentReadyForReleaseInApp;
 use App\Services\SigningCertificate\PnpkiPdfVerificationService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +20,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class DocumentSignatureService
 {
@@ -29,6 +32,172 @@ class DocumentSignatureService
         protected PnpkiPdfVerificationService $pnpkiVerifier,
         protected DocumentNumberService $documentNumberService,
     ) {
+    }
+
+    /**
+     * Generate and store an unsigned PDF for a pickup request.
+     *
+     * The request remains FOR_SIGNATURE until the physical
+     * signature has been confirmed.
+     */
+    public function generatePickupDocument(
+        DocumentRequest $request,
+        User $user,
+    ): DocumentFile {
+
+        $this->authorization->authorizeGeneratePickupDocument(
+            $user,
+            $request,
+        );
+
+        return DB::transaction(function () use (
+            $request,
+            $user,
+        ) {
+            $request = $this->lockRequest($request);
+
+            $this->authorization->authorizeGeneratePickupDocument(
+                $user,
+                $request,
+            );
+
+            if (! $request->isPickup()) {
+                throw ValidationException::withMessages([
+                    'delivery_method' =>
+                        'Manual signature preparation is only available for pickup requests.',
+                ]);
+            }
+
+            $this->validateRequest($request);
+
+            $request->loadMissing([
+                'documentType',
+                'documentTemplate',
+                'resident',
+                'requestedFor.household',
+                'barangay',
+                'fields.documentTypeField',
+            ]);
+
+            if (! $request->documentTemplate) {
+                throw ValidationException::withMessages([
+                    'template' =>
+                        'No document template has been configured.',
+                ]);
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | Find the active Chairperson
+            |--------------------------------------------------------------------------
+            */
+
+            $chairpersons = User::query()
+                ->where('barangay_id', $request->barangay_id)
+                ->where('is_active', true)
+                ->whereHas('roles', function ($query) {
+                    $query->where('name', Roles::CHAIRPERSON);
+                })
+                ->get();
+
+            if ($chairpersons->count() !== 1) {
+                throw ValidationException::withMessages([
+                    'chairperson' =>
+                        'Exactly one active Chairperson must be assigned to this barangay before generating the document.',
+                ]);
+            }
+
+            $chairperson = $chairpersons->first();
+
+            /*
+            |--------------------------------------------------------------------------
+            | Reuse an existing generated pickup document
+            |--------------------------------------------------------------------------
+            */
+
+            $uuid = $this->getVerificationUuid($request);
+
+            $existingFile = $request->files()
+                ->where('uuid', $uuid)
+                ->first();
+
+            if ($existingFile) {
+                if (! $existingFile->exists()) {
+                    throw ValidationException::withMessages([
+                        'document' =>
+                            'The previously generated document file could not be found. Please contact the administrator.',
+                    ]);
+                }
+
+                return $existingFile;
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | Assign document signing date
+            |--------------------------------------------------------------------------
+            */
+
+            if (! $request->document_signing_date) {
+                $request->document_signing_date = today();
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | Generate verification QR
+            |--------------------------------------------------------------------------
+            */
+
+            $verificationUrl = $this->verification->url($uuid);
+
+            $verificationQr = $this->qrCode->generate(
+                $verificationUrl
+            );
+
+            /*
+            |--------------------------------------------------------------------------
+            | Generate unsigned PDF
+            |--------------------------------------------------------------------------
+            |
+            | No signer is supplied. The Chairperson's name is
+            | displayed, but their stored signature image is not
+            | embedded in the PDF.
+            |
+            */
+
+            $pdf = $this->generation->generate(
+                request: $request,
+                signer: null,
+                verificationQr: $verificationQr,
+                signerName: $chairperson->name,
+            );
+
+            /*
+            |--------------------------------------------------------------------------
+            | Store document
+            |--------------------------------------------------------------------------
+            */
+
+            $file = $this->storeDocument(
+                request: $request,
+                user: $user,
+                contents: $pdf,
+                uuid: $uuid,
+            );
+
+            /*
+            |--------------------------------------------------------------------------
+            | Record document generation
+            |--------------------------------------------------------------------------
+            */
+
+            $request->markGenerated($user);
+            $request->save();
+
+            return $file->fresh([
+                'documentRequest',
+            ]);
+        });
     }
 
     /**
@@ -149,6 +318,8 @@ class DocumentSignatureService
                 ]);
             }
         );
+
+        $this->notifyDocumentReadyForRelease($file->documentRequest);
 
         CreateDocumentBlockchainAnchor::dispatch($file->id);
 
@@ -338,6 +509,10 @@ class DocumentSignatureService
             return $documentFile->fresh(['documentRequest']);
         });
 
+        $this->notifyDocumentReadyForRelease(
+            $storedFile->documentRequest
+        );
+
         // Anchor only the verified, finalized document.
         CreateDocumentBlockchainAnchor::dispatch($storedFile->id);
 
@@ -365,8 +540,9 @@ class DocumentSignatureService
         );
 
         $path = sprintf(
-            'documents/%s/%s',
+            'documents/%s/%s/%s',
             $request->request_no,
+            $uuid,
             $filename
         );
 
@@ -437,4 +613,124 @@ class DocumentSignatureService
 
         return $request->verification_uuid;
     }
+
+    protected function notifyDocumentReadyForRelease(
+        ?DocumentRequest $document
+    ): void {
+        if (! $document) {
+            return;
+        }
+
+        try {
+            $document->loadMissing('resident.user');
+
+            $document->resident?->user?->notify(
+                new DocumentReadyForReleaseInApp($document)
+            );
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    public function confirmManualSignature(
+        DocumentRequest $request,
+        User $user
+    ): DocumentRequest {
+        $this->authorization->authorizeGeneratePickupDocument(
+            $user,
+            $request
+        );
+
+        $request = DB::transaction(function () use ($request, $user) {
+            $request = $this->lockRequest($request);
+
+            // Only pickup documents can use manual signature confirmation.
+            if (!$request->isPickup()) {
+                throw ValidationException::withMessages([
+                    'document_request' => [
+                        'Manual signature confirmation is only allowed for pickup documents.',
+                    ],
+                ]);
+            }
+
+            // The request must still be awaiting signature.
+            $this->validateRequest($request);
+
+            // Recheck authorization after acquiring the lock.
+            $this->authorization->authorizeGeneratePickupDocument(
+                $user,
+                $request
+            );
+
+            // Retrieve the latest generated document file.
+            $file = $request->files()
+                ->latest('id')
+                ->first();
+
+            if (!$file || !$file->exists()) {
+                throw ValidationException::withMessages([
+                    'document_request' => [
+                        'The pickup document must be generated before confirming its physical signature.',
+                    ],
+                ]);
+            }
+
+            // Verify that the stored document still matches its recorded checksum.
+            $contents = Storage::disk($file->disk)->get($file->path);
+
+            $actualChecksum = hash('sha256', $contents);
+
+            if (
+                !$file->checksum ||
+                !hash_equals($file->checksum, $actualChecksum)
+            ) {
+                throw ValidationException::withMessages([
+                    'document_request' => [
+                        'The generated document failed its integrity check.',
+                    ],
+                ]);
+            }
+
+            $role = $user->getRoleNames()->implode(', ');
+
+            // Record who confirmed the physical signature and when.
+            $request->sign($user);
+            $request->markReadyForRelease();
+            $request->save();
+
+            $request->logs()->create([
+                'status' => DocumentRequestStatus::READY_FOR_RELEASE,
+                'remarks' => implode("\n", [
+                    'Manual physical signature confirmed.',
+                    "Confirmed by role: {$role}",
+                    "Document file: {$file->filename}",
+                    "Document SHA-256: {$actualChecksum}",
+                ]),
+                'performed_by' => $user->id,
+            ]);
+
+            return $request->fresh([
+                'documentType',
+                'resident',
+                'requestedFor',
+                'files',
+                'signer',
+                'logs.performedBy',
+            ]);
+        });
+
+        $this->notifyDocumentReadyForRelease($request);
+
+        // Anchor the finalized pickup document.
+        $file = $request->files()
+            ->latest('id')
+            ->first();
+
+        if ($file) {
+            CreateDocumentBlockchainAnchor::dispatch($file->id);
+        }
+
+        return $request;
+    }
+    
 }

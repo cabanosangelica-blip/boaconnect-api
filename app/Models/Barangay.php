@@ -36,4 +36,9 @@ class Barangay extends Model
             BarangayOfficial::class
         );
     }
+
+    public function documentLogos(): HasMany
+    {
+        return $this->hasMany(DocumentLogo::class);
+    }
 }

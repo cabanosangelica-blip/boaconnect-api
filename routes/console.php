@@ -23,6 +23,10 @@ Schedule::command('app:release-stale-blockchain-submission-claims --minutes=15 -
     ->timezone('Asia/Manila')
     ->withoutOverlapping();
 
+Schedule::command('prenatal:send-visit-reminders')
+    ->dailyAt('00:10')
+    ->timezone('Asia/Manila')
+    ->withoutOverlapping();
     
 /*
 On your production server, make sure Laravel's scheduler is enabled through cron:

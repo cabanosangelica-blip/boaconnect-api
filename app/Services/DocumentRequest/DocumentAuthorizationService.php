@@ -330,4 +330,37 @@ class DocumentAuthorizationService
             );
         }
     }
+
+    /**
+     * Authorize preparation of a pickup document.
+     */
+    public function authorizeGeneratePickupDocument(
+        User $user,
+        DocumentRequest $request,
+    ): void {
+        if (! $user->hasAnyRole([
+            Roles::SECRETARY,
+            Roles::CHAIRPERSON,
+        ])) {
+            throw new AuthorizationException(
+                'Only the Secretary or Chairperson can prepare pickup documents.'
+            );
+        }
+
+        if (
+            ! $request->barangay_id ||
+            (int) $user->barangay_id !== (int) $request->barangay_id
+        ) {
+            throw new AuthorizationException(
+                'You are not authorized to prepare documents for this barangay.'
+            );
+        }
+
+        if ($user->hasRole(Roles::CHAIRPERSON)) {
+            $this->authorizeSignDocument(
+                $user,
+                $request,
+            );
+        }
+    }
 }

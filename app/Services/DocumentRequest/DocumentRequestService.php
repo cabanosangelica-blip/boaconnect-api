@@ -113,6 +113,41 @@ class DocumentRequestService
                     DocumentRequestStatus::PENDING
                 );
 
+                /*
+                |--------------------------------------------------------------------------
+                | Automatically approve non-payable walk-in requests
+                |--------------------------------------------------------------------------
+                */
+
+                if (
+                    $source === DocumentRequestSource::WALK_IN &&
+                    ! $documentType->requiresPayment()
+                ) {
+
+                    // Automatically approve the walk-in request.
+                    $request->approve($user);
+                    $request->save();
+
+                    $this->log(
+                        $request,
+                        DocumentRequestStatus::APPROVED,
+                        'Non-payable walk-in request automatically approved.',
+                        $user->id,
+                    );
+
+                    // Advance the approved request for signature.
+                    $request->markForSignature();
+                    $request->save();
+
+                    $this->log(
+                        $request,
+                        DocumentRequestStatus::FOR_SIGNATURE,
+                        'Non-payable walk-in request advanced for signature.',
+                        $user->id,
+                    );
+
+                }
+
                 return $request;
             }
         );

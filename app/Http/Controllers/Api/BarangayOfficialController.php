@@ -253,4 +253,34 @@ class BarangayOfficialController extends Controller
             'Available barangay officials retrieved successfully.'
         );
     }
+
+    public function myBarangay(Request $request)
+    {
+        $resident = $request->user()->resident;
+
+        if (!$resident) {
+            return $this->error(
+                'Resident record not found.',
+                [],
+                404
+            );
+        }
+
+        if (!$resident->barangay_id) {
+            return $this->error(
+                'Your barangay has not been assigned.',
+                [],
+                422
+            );
+        }
+
+        $officials = $this->service->forBarangay(
+            $resident->barangay_id
+        );
+
+        return $this->success(
+            BarangayOfficialResource::collection($officials),
+            'Barangay officials retrieved successfully.'
+        );
+    }
 }

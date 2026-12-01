@@ -37,7 +37,7 @@ return new class extends Migration
 
             $table->string('status', 30);
 
-            $table->timestamp('requested_at');
+            $table->timestamp('requested_at')->useCurrent();
 
             $table->timestamp('approved_at')->nullable();
 

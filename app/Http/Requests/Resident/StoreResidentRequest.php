@@ -144,12 +144,16 @@ class StoreResidentRequest extends FormRequest
                 'nullable',
                 'email',
                 'max:255',
+                Rule::unique('residents', 'email_address'),
+                Rule::unique('users', 'email'),
             ],
 
             'mobile_no' => [
                 'nullable',
                 'string',
                 'max:20',
+                Rule::unique('residents', 'mobile_no'),
+                Rule::unique('users', 'mobile_number'),
             ],
 
             'tel_no' => [
@@ -368,6 +372,18 @@ class StoreResidentRequest extends FormRequest
                 'numeric',
                 'min:0',
             ],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+
+            'email_address.unique' =>
+                'This email address is already registered to another resident or BOAConnect account.',
+
+            'mobile_no.unique' =>
+                'This mobile number is already registered to another resident or BOAConnect account.',
         ];
     }
 

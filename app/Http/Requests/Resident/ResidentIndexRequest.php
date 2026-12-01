@@ -4,6 +4,8 @@ namespace App\Http\Requests\Resident;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use App\Enums\HighestEducationalAttainment;
 use App\Http\Requests\BaseIndexRequest;
 
 class ResidentIndexRequest extends BaseIndexRequest
@@ -29,6 +31,18 @@ class ResidentIndexRequest extends BaseIndexRequest
                 'nullable',
                 'integer',
                 'exists:households,id',
+            ],
+
+            'sector_code' => [
+                'nullable',
+                'string',
+                'exists:sectors,sector_code',
+            ],
+
+            'highest_educ_attainment' => [
+                'nullable',
+                'string',
+                Rule::enum(HighestEducationalAttainment::class),
             ],
 
         ]);

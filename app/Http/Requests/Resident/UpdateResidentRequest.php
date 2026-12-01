@@ -23,6 +23,9 @@ class UpdateResidentRequest extends FormRequest
      */
     public function rules(): array
     {
+        $resident = $this->route('resident');
+        $userId = $resident?->user()->value('id');
+
         return [
 
             'is_household_head' => [
@@ -133,12 +136,20 @@ class UpdateResidentRequest extends FormRequest
                 'nullable',
                 'email',
                 'max:255',
+                Rule::unique('residents', 'email_address')
+                    ->ignore($resident?->id),
+                Rule::unique('users', 'email')
+                    ->ignore($userId),
             ],
 
             'mobile_no' => [
                 'nullable',
                 'string',
                 'max:20',
+                Rule::unique('residents', 'mobile_no')
+                    ->ignore($resident?->id),
+                Rule::unique('users', 'mobile_number')
+                    ->ignore($userId),
             ],
 
             'tel_no' => [
@@ -358,6 +369,17 @@ class UpdateResidentRequest extends FormRequest
                 'min:0',
             ],
 
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'email_address.unique' =>
+                'This email address is already registered to another resident or BOAConnect account.',
+
+            'mobile_no.unique' =>
+                'This mobile number is already registered to another resident or BOAConnect account.',
         ];
     }
 }

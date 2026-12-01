@@ -3,6 +3,7 @@
 namespace App\Services\DocumentRequest;
 
 use App\Enums\DocumentRequestStatus;
+use App\Enums\DocumentRequestSource;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentProvider;
 use App\Enums\PaymentStatus;
@@ -12,6 +13,7 @@ use App\Jobs\CreatePaymentBlockchainAnchor;
 use App\Models\DocumentPayment;
 use App\Models\DocumentRequest;
 use App\Models\User;
+use App\Notifications\DocumentRequest\DocumentPaymentReceivedInApp;
 
 use App\Services\Payments\PayMongoService;
 
@@ -19,6 +21,7 @@ use Carbon\Carbon;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class DocumentPaymentService
 {
@@ -366,11 +369,14 @@ class DocumentPaymentService
         ?string $referenceNo = null,
         ?array $gatewayResponse = null,
     ): DocumentPayment {
+        $wasMarkedPaid = false;
+
         $result = DB::transaction(function () use (
             $payment,
             $providerReference,
             $referenceNo,
             $gatewayResponse,
+            &$wasMarkedPaid,
         ) {
             $payment = $this->lockPayment($payment);
 
@@ -412,8 +418,24 @@ class DocumentPaymentService
                 'performed_by' => null,
             ]);
 
+            $wasMarkedPaid = true;
+
             return $payment->fresh(['documentRequest']);
         });
+
+        if ($wasMarkedPaid) {
+            try {
+                $documentRequest = $result->documentRequest;
+
+                $documentRequest->loadMissing('resident.user');
+
+                $documentRequest->resident?->user?->notify(
+                    new DocumentPaymentReceivedInApp($documentRequest)
+                );
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
 
         if ($result->isPaid() && $result->paid_at) {
             CreatePaymentBlockchainAnchor::dispatch($result->id);
@@ -428,11 +450,14 @@ class DocumentPaymentService
         ?string $referenceNo = null,
         ?Carbon $paidAt = null,
     ): DocumentPayment {
+        $wasMarkedPaid = false;
+
         $result = DB::transaction(function () use (
             $payment,
             $receivedBy,
             $referenceNo,
             $paidAt,
+            &$wasMarkedPaid,
         ) {
             $payment = DocumentPayment::query()
                 ->lockForUpdate()
@@ -494,11 +519,46 @@ class DocumentPaymentService
                 'performed_by' => $receivedBy->id,
             ]);
 
+            /*
+            |--------------------------------------------------------------------------
+            | Automatically advance paid walk-in requests for signature
+            |--------------------------------------------------------------------------
+            */
+
+            if ($request->source === DocumentRequestSource::WALK_IN) {
+
+                $request->markForSignature();
+                $request->save();
+
+                $request->logs()->create([
+                    'status' => $request->status,
+                    'remarks' => 'Walk-in request advanced for signature after cash payment.',
+                    'performed_by' => $receivedBy->id,
+                ]);
+
+            }
+
+            $wasMarkedPaid = true;
+
             return $payment->fresh([
                 'documentRequest',
                 'receivedBy',
             ]);
         });
+
+        if ($wasMarkedPaid) {
+            try {
+                $documentRequest = $result->documentRequest;
+
+                $documentRequest->loadMissing('resident.user');
+
+                $documentRequest->resident?->user?->notify(
+                    new DocumentPaymentReceivedInApp($documentRequest)
+                );
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
 
         if ($result->isPaid() && $result->paid_at) {
             CreatePaymentBlockchainAnchor::dispatch($result->id);

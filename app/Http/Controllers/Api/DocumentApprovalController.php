@@ -11,10 +11,13 @@ use App\Http\Requests\DocumentRequest\ReviewDocumentRequest;
 use App\Http\Resources\DocumentRequestResource;
 
 use App\Models\DocumentRequest;
+use App\Notifications\DocumentRequest\DocumentRequestApprovedInApp;
+use App\Notifications\DocumentRequest\DocumentRequestRejectedInApp;
 
 use App\Services\DocumentRequest\DocumentApprovalService;
 
 use Illuminate\Http\Request;
+use Throwable;
 
 class DocumentApprovalController extends Controller
 {
@@ -22,27 +25,6 @@ class DocumentApprovalController extends Controller
         protected DocumentApprovalService $approval,
     ) {
     }
-
-    /**
-     * Place a pending document request under review.
-     */
-    // public function review(
-    //     ReviewDocumentRequest $request,
-    //     int $documentRequest,
-    // ): DocumentRequestResource {
-    //     $document = DocumentRequest::findOrFail(
-    //         $documentRequest
-    //     );
-
-    //     $document = $this->approval->review(
-    //         $document,
-    //         $request->user(),
-    //     );
-
-    //     return new DocumentRequestResource(
-    //         $document
-    //     );
-    // }
 
     /**
      * Approve a document request currently under review.
@@ -60,6 +42,16 @@ class DocumentApprovalController extends Controller
             user: $request->user(),
             remarks: $request->input('remarks'),
         );
+
+        try {
+            $document->loadMissing('resident.user');
+
+            $document->resident?->user?->notify(
+                new DocumentRequestApprovedInApp($document)
+            );
+        } catch (Throwable $e) {
+            report($e);
+        }
 
         return new DocumentRequestResource(
             $document
@@ -107,6 +99,16 @@ class DocumentApprovalController extends Controller
                 'remarks'
             )->toString(),
         );
+
+        try {
+            $document->loadMissing('resident.user');
+
+            $document->resident?->user?->notify(
+                new DocumentRequestRejectedInApp($document)
+            );
+        } catch (Throwable $e) {
+            report($e);
+        }
 
         return new DocumentRequestResource(
             $document

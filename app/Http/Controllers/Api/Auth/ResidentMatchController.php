@@ -17,19 +17,17 @@ class ResidentMatchController extends Controller
         ResidentMatchRequest $request
     ) {
         $response = $this->service->match(
-            $request->verification_token
+            $request->validated()
         );
 
         return response()->json([
-
             'success' => $response->success,
-
             'message' => $response->message,
-
+            'result' => $response->result->value,
+            'reason' => $response->reason,
             'resident' => $response->resident
                 ? ResidentMatchResource::make($response->resident)
                 : null,
-
         ]);
     }
 }

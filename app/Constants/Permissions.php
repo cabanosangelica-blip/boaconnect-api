@@ -110,6 +110,26 @@ class Permissions
 
     public const CHILD_NUTRITION_MONITORING_SETTINGS = 'child_nutrition_monitoring.settings';
 
+    // Announcement Permissions
+    public const ANNOUNCEMENT_VIEW = 'announcements.view';
+    public const ANNOUNCEMENT_CREATE = 'announcements.create';
+    public const ANNOUNCEMENT_EDIT = 'announcements.edit';
+    public const ANNOUNCEMENT_PUBLISH = 'announcements.publish';
+    public const ANNOUNCEMENT_ARCHIVE = 'announcements.archive';
+    public const ANNOUNCEMENT_DELETE = 'announcements.delete';
+
+    /*
+    |--------------------------------------------------------------------------
+    | Document Logo Management
+    |--------------------------------------------------------------------------
+    */
+
+    public const DOCUMENT_LOGO_VIEW = 'document_logo.view';
+    public const DOCUMENT_LOGO_CREATE = 'document_logo.create';
+    public const DOCUMENT_LOGO_EDIT = 'document_logo.edit';
+    public const DOCUMENT_LOGO_ACTIVATE = 'document_logo.activate';
+    public const DOCUMENT_LOGO_DELETE = 'document_logo.delete';
+
     public static function all(): array
     {
         return array_values(

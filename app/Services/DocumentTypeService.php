@@ -100,22 +100,24 @@ class DocumentTypeService
 
             $user = Auth::user();
 
-            $authenticatedResident =
-                $user?->resident;
-
             $resident = Resident::query()
                 ->findOrFail($residentId);
 
-            if (
-                $authenticatedResident
-                &&
-                $resident->household_id !==
-                    $authenticatedResident->household_id
-            ) {
-                throw ValidationException::withMessages([
-                    'resident_id' =>
-                        'The selected resident does not belong to your household.',
-                ]);
+            if ($user?->hasRole('Resident')) {
+
+                $authenticatedResident = $user->resident;
+
+                if (
+                    !$authenticatedResident ||
+                    $resident->household_id !==
+                        $authenticatedResident->household_id
+                ) {
+                    throw ValidationException::withMessages([
+                        'resident_id' =>
+                            'The selected resident does not belong to your household.',
+                    ]);
+                }
+
             }
 
             $cityId = $resident->city_id;

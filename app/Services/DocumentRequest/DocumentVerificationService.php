@@ -116,6 +116,7 @@ class DocumentVerificationService
                 'document_number' => $request->request_no,
                 'issued_at' => $request->released_at,
                 'barangay' => $request->barangay?->barangay,
+                'delivery_method' => $request->delivery_method,
             ],
             'blockchain' => $this->verifyBlockchain($file),
         ];

@@ -287,4 +287,39 @@ class SigningCertificateService
             ]);
         });
     }
+
+    public function deleteForUser(
+        User $user,
+        UserSigningCertificate $certificate
+    ): void {
+        $path = DB::transaction(function () use ($user, $certificate) {
+            $lockedCertificate = UserSigningCertificate::query()
+                ->lockForUpdate()
+                ->findOrFail($certificate->id);
+
+            if ($lockedCertificate->user_id !== $user->id) {
+                throw ValidationException::withMessages([
+                    'certificate' => 'You are not authorized to delete this certificate.',
+                ]);
+            }
+
+            $path = $lockedCertificate->certificate_path;
+
+            $lockedCertificate->delete();
+
+            return $path;
+        });
+
+        $disk = Storage::disk('local');
+
+        // Delete the certificate file.
+        $disk->delete($path);
+
+        // Delete the user's certificate directory if it is empty.
+        $directory = dirname($path);
+
+        if ($disk->exists($directory) && empty($disk->allFiles($directory))) {
+            $disk->deleteDirectory($directory);
+        }
+    }
 }

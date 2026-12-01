@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\BarangayOfficial;
 use App\Models\Resident;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 
 class BarangayOfficialService
 {
@@ -137,7 +138,27 @@ class BarangayOfficialService
         BarangayOfficial $barangayOfficial
     ): void {
 
-        $barangayOfficial->delete();
+        DB::transaction(function () use ($barangayOfficial) {
+
+            $barangayOfficial->loadMissing(
+                'resident.user'
+            );
+
+            $user = $barangayOfficial->resident?->user;
+
+            // Delete the associated User account, if one exists.
+            if ($user) {
+                // Revoke all active Sanctum tokens.
+                $user->tokens()->delete();
+
+                // Soft-delete the User account.
+                $user->delete();
+            }
+
+            // Soft-delete the Barangay Official record.
+            $barangayOfficial->delete();
+
+        });
     }
 
     public function available()
@@ -247,6 +268,21 @@ class BarangayOfficialService
                 'desc'
             )
 
+            ->get();
+    }
+
+    public function forBarangay(int $barangayId)
+    {
+        return BarangayOfficial::query()
+            ->with([
+                'barangay',
+                'resident',
+                'position',
+            ])
+            ->where('barangay_id', $barangayId)
+            ->where('is_active', true)
+            ->whereHas('resident')
+            ->orderBy('term_start', 'desc')
             ->get();
     }
 }

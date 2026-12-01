@@ -6,18 +6,22 @@ use App\Models\User;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Log;
 
 use App\Enums\HouseholdRelationship;
 use App\Enums\ResidentRegistrationResult;
 use App\Enums\VerificationChannel;
 use App\Enums\VerificationPurpose;
+use App\Enums\ResidentMatchResult;
 use App\Models\Household;
 use App\Models\Resident;
 use App\Models\ResidentHouseholdRegistration;
 use App\Models\SitioPurok;
 use App\Models\VerificationCode;
-use App\Services\ResidentService;
 
+use App\Notifications\ResidentRegistrationSubmittedInApp;
+
+use App\Services\ResidentService;
 use App\Services\Auth\DTOs\AuthSession;
 use App\Services\Auth\DTOs\ResidentRegistrationResponse;
 
@@ -27,74 +31,6 @@ class ResidentRegistrationService
         protected ResidentMatchingService $matching,
         protected ResidentService $residents,
     ) {}
-
-    public function register(
-        string $verificationToken,
-        string $password,
-    ): ResidentRegistrationResponse {
-
-        /*
-        |--------------------------------------------------------------------------
-        | Match Resident
-        |--------------------------------------------------------------------------
-        */
-
-        $match = $this->matching->match(
-            $verificationToken
-        );
-
-        if ($match->failed()) {
-
-            return new ResidentRegistrationResponse(
-
-                false,
-
-                $match->message
-
-            );
-
-        }
-
-        return DB::transaction(function () use (
-            $match,
-            $password
-        ) {
-
-            $user = User::registerResident(
-
-                resident: $match->resident,
-
-                verification: $match->verification,
-
-                password: $password,
-
-            );
-
-            $match->verification->consume();
-
-            return new ResidentRegistrationResponse(
-
-                true,
-
-                ResidentRegistrationResult::SUCCESS->message(),
-
-                session: new AuthSession(
-
-                    token: $user->issueToken(),
-
-                    user: $user,
-
-                    resident: $match->resident,
-
-                    barangay: $user->barangay,
-
-                ),
-
-            );
-
-        });
-
-    }
 
     public function registerNewResident(array $data): ResidentRegistrationResponse
     {
@@ -200,6 +136,17 @@ class ResidentRegistrationService
             } else {
                 $data['mobile_no'] = $verification->recipient;
             }
+
+            /*
+            |--------------------------------------------------------------------------
+            | Recheck Contact Availability
+            |--------------------------------------------------------------------------
+            */
+
+            $this->ensureContactAvailability([
+                'email_address' => $data['email_address'] ?? null,
+                'mobile_no' => $data['mobile_no'] ?? null,
+            ]);
 
             /*
             |--------------------------------------------------------------------------
@@ -371,6 +318,33 @@ class ResidentRegistrationService
 
             /*
             |--------------------------------------------------------------------------
+            | Notify Barangay Secretaries
+            |--------------------------------------------------------------------------
+            */
+
+            $secretaries = User::query()
+                ->where('barangay_id', $resident->barangay_id)
+                ->whereNull('deleted_at')
+                ->where('is_active', true)
+                ->role('Secretary')
+                ->get();
+
+            foreach ($secretaries as $secretary) {
+                try {
+                    $secretary->notify(
+                        new ResidentRegistrationSubmittedInApp($resident)
+                    );
+                } catch (\Throwable $e) {
+                    Log::warning('Failed to send new resident registration notification.', [
+                        'resident_id' => $resident->id,
+                        'secretary_id' => $secretary->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
+
+            /*
+            |--------------------------------------------------------------------------
             | Consume Verification
             |--------------------------------------------------------------------------
             */
@@ -393,6 +367,246 @@ class ResidentRegistrationService
                     barangay: $user->barangay,
                 ),
             );
+        });
+    }
+    
+    public function linkExistingResident(array $data): ResidentRegistrationResponse
+    {
+        return DB::transaction(function () use ($data) {
+
+            /*
+            |--------------------------------------------------------------------------
+            | Find and Lock Verification
+            |--------------------------------------------------------------------------
+            */
+
+            $verification = VerificationCode::query()
+
+                ->where(
+                    'verification_token',
+                    $data['verification_token']
+                )
+
+                ->lockForUpdate()
+
+                ->first();
+
+            if (! $verification) {
+
+                return new ResidentRegistrationResponse(
+                    false,
+                    ResidentMatchResult::INVALID_TOKEN->message()
+                );
+
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | Validate Verification
+            |--------------------------------------------------------------------------
+            */
+
+            if (
+                $verification->purpose !==
+                VerificationPurpose::REGISTER
+            ) {
+
+                return new ResidentRegistrationResponse(
+                    false,
+                    ResidentMatchResult::INVALID_TOKEN->message()
+                );
+
+            }
+
+            if ($verification->isConsumed()) {
+
+                return new ResidentRegistrationResponse(
+                    false,
+                    ResidentMatchResult::TOKEN_ALREADY_USED->message()
+                );
+
+            }
+
+            if ($verification->isExpired()) {
+
+                return new ResidentRegistrationResponse(
+                    false,
+                    ResidentMatchResult::TOKEN_EXPIRED->message()
+                );
+
+            }
+
+            if (! $verification->isVerified()) {
+
+                return new ResidentRegistrationResponse(
+                    false,
+                    ResidentMatchResult::INVALID_TOKEN->message()
+                );
+
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | Match Existing Resident
+            |--------------------------------------------------------------------------
+            */
+
+            $match = $this->matching->match($data);
+
+            if (! $match->success) {
+
+                return new ResidentRegistrationResponse(
+                    false,
+                    $match->message
+                );
+
+            }
+
+            if (! $match->resident) {
+
+                return new ResidentRegistrationResponse(
+                    false,
+                    ResidentMatchResult::FOR_VERIFICATION->message()
+                );
+
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | Lock Matched Resident
+            |--------------------------------------------------------------------------
+            */
+
+            $resident = Resident::query()
+
+                ->whereKey($match->resident->id)
+
+                ->lockForUpdate()
+
+                ->first();
+
+            if (! $resident) {
+
+                return new ResidentRegistrationResponse(
+                    false,
+                    ResidentMatchResult::FOR_VERIFICATION->message()
+                );
+
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | Revalidate Resident Match
+            |--------------------------------------------------------------------------
+            */
+
+            $confirmedMatch = $this->matching->match($data);
+
+            if (
+                ! $confirmedMatch->success ||
+                ! $confirmedMatch->resident ||
+                (int) $confirmedMatch->resident->id !==
+                    (int) $resident->id
+            ) {
+
+                return new ResidentRegistrationResponse(
+                    false,
+                    $confirmedMatch->success
+                        ? ResidentMatchResult::FOR_VERIFICATION->message()
+                        : $confirmedMatch->message
+                );
+
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | Check Existing Account
+            |--------------------------------------------------------------------------
+            */
+
+            $hasAccount = User::withTrashed()
+
+                ->where(
+                    'resident_id',
+                    $resident->id
+                )
+
+                ->exists();
+
+            if ($hasAccount) {
+
+                return new ResidentRegistrationResponse(
+                    false,
+                    ResidentMatchResult::ALREADY_REGISTERED->message()
+                );
+
+            }
+
+            /*
+            |--------------------------------------------------------------------------
+            | Check Verified Contact Availability
+            |--------------------------------------------------------------------------
+            */
+
+            $contact = $verification->channel === VerificationChannel::EMAIL
+                ? ['email_address' => $verification->recipient]
+                : ['mobile_no' => $verification->recipient];
+
+            $this->ensureContactAvailability(
+                contacts: $contact,
+                exceptResidentId: $resident->id,
+            );
+
+            /*
+            |--------------------------------------------------------------------------
+            | Create Resident Account
+            |--------------------------------------------------------------------------
+            */
+
+            $user = User::registerResident(
+
+                resident: $resident,
+
+                verification: $verification,
+
+                password: $data['password'],
+
+            );
+
+            /*
+            |--------------------------------------------------------------------------
+            | Consume Verification
+            |--------------------------------------------------------------------------
+            */
+
+            $verification->consume();
+
+            /*
+            |--------------------------------------------------------------------------
+            | Return Authenticated Session
+            |--------------------------------------------------------------------------
+            */
+
+            return new ResidentRegistrationResponse(
+
+                true,
+
+                ResidentRegistrationResult::SUCCESS->message(),
+
+                session: new AuthSession(
+
+                    token: $user->issueToken(),
+
+                    user: $user,
+
+                    resident: $resident,
+
+                    barangay: $user->barangay,
+
+                ),
+
+            );
+
         });
     }
 
@@ -677,6 +891,56 @@ class ResidentRegistrationService
                 'residentSectors.sector',
             ]);
         });
+    }
+
+    /**
+     * Ensure contact information is not assigned to another person.
+     */
+    protected function ensureContactAvailability(
+        array $contacts,
+        ?int $exceptResidentId = null,
+    ): void {
+        $fields = [
+            'email_address' => [
+                'resident_column' => 'email_address',
+                'user_column' => 'email',
+            ],
+            'mobile_no' => [
+                'resident_column' => 'mobile_no',
+                'user_column' => 'mobile_number',
+            ],
+        ];
+
+        foreach ($fields as $field => $columns) {
+            $value = $contacts[$field] ?? null;
+
+            if (blank($value)) {
+                continue;
+            }
+
+            $residentQuery = Resident::query()
+                ->where($columns['resident_column'], $value);
+
+            if ($exceptResidentId !== null) {
+                $residentQuery->where('id', '!=', $exceptResidentId);
+            }
+
+            if ($residentQuery->exists()) {
+                throw ValidationException::withMessages([
+                    $field => 'This contact information is already registered to another resident or BOAConnect account.',
+                ]);
+            }
+
+            if (
+                User::withTrashed()
+                    ->where($columns['user_column'], $value)
+                    ->exists()
+            ) {
+                throw ValidationException::withMessages([
+                    $field => 'This contact information is already registered to another resident or BOAConnect account.',
+                ]);
+            }
+        }
     }
 
 }

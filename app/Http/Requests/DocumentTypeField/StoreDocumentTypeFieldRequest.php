@@ -21,8 +21,21 @@ class StoreDocumentTypeFieldRequest extends FormRequest
      *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
+    
     public function rules(): array
     {
+        $optionFieldTypes = [
+            'select',
+            'radio',
+            'checkbox',
+        ];
+
+        $requiresOptions = in_array(
+            $this->input('field_type'),
+            $optionFieldTypes,
+            true
+        ) && ! $this->input('option_source');
+
         return [
             'name' => [
                 'required',
@@ -60,14 +73,22 @@ class StoreDocumentTypeFieldRequest extends FormRequest
             ],
 
             'options' => [
-                'exclude_if:option_source,barangays',
-                'required',
+                Rule::excludeIf(
+                    ! in_array(
+                        $this->input('field_type'),
+                        $optionFieldTypes,
+                        true
+                    )
+                ),
+                Rule::excludeIf(
+                    $this->input('option_source') === 'barangays'
+                ),
+                Rule::requiredIf($requiresOptions),
                 'array',
                 'min:1',
             ],
 
             'options.*' => [
-                'exclude_if:option_source,barangays',
                 'required',
                 'string',
                 'max:255',
@@ -77,7 +98,6 @@ class StoreDocumentTypeFieldRequest extends FormRequest
                 'nullable',
                 Rule::in([
                     'barangays',
-                    // additional source can be added if needed
                 ]),
             ],
 
@@ -92,4 +112,5 @@ class StoreDocumentTypeFieldRequest extends FormRequest
             ],
         ];
     }
+
 }

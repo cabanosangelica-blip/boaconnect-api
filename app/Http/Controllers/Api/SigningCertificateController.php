@@ -220,4 +220,22 @@ class SigningCertificateController extends Controller
             'Signing certificate rejected successfully.'
         );
     }
+
+    /**
+     * Delete the authenticated user's registered certificate.
+     */
+    public function destroy(
+        Request $request,
+        UserSigningCertificate $certificate
+    ) {
+        $this->certificate->deleteForUser(
+            user: $request->user(),
+            certificate: $certificate,
+        );
+
+        return $this->success(
+            null,
+            'Signing certificate deleted successfully.'
+        );
+    }
 }

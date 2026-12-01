@@ -131,6 +131,12 @@ class DocumentTemplateRenderer
                 'F d, Y'
             );
 
+        $variables['request.document_signing_date_formatted'] =
+            $request->document_signing_date
+                ? $request->document_signing_date->format('jS'). ' day of ' .
+                    $request->document_signing_date->format('F, Y')
+                : '';
+
         /*
         |--------------------------------------------------------------------------
         | Barangay

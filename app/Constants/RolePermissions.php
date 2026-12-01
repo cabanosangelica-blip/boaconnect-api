@@ -82,6 +82,19 @@ class RolePermissions
                 Permissions::AUDIT_LOG_VIEW,
 
                 Permissions::SIGNING_CERTIFICATE_MANAGE,
+
+                Permissions::ANNOUNCEMENT_VIEW,
+                Permissions::ANNOUNCEMENT_CREATE,
+                Permissions::ANNOUNCEMENT_EDIT,
+                Permissions::ANNOUNCEMENT_PUBLISH,
+                Permissions::ANNOUNCEMENT_ARCHIVE,
+                Permissions::ANNOUNCEMENT_DELETE,
+
+                Permissions::DOCUMENT_LOGO_VIEW,
+                Permissions::DOCUMENT_LOGO_CREATE,
+                Permissions::DOCUMENT_LOGO_EDIT,
+                Permissions::DOCUMENT_LOGO_ACTIVATE,
+                Permissions::DOCUMENT_LOGO_DELETE,
             ],
 
             /*
@@ -113,6 +126,19 @@ class RolePermissions
                 Permissions::REPORT_VIEW,
 
                 Permissions::SITIO_PUROK_VIEW,
+
+                Permissions::ANNOUNCEMENT_VIEW,
+                Permissions::ANNOUNCEMENT_CREATE,
+                Permissions::ANNOUNCEMENT_EDIT,
+                Permissions::ANNOUNCEMENT_PUBLISH,
+                Permissions::ANNOUNCEMENT_ARCHIVE,
+                Permissions::ANNOUNCEMENT_DELETE,
+
+                Permissions::DOCUMENT_LOGO_VIEW,
+                Permissions::DOCUMENT_LOGO_CREATE,
+                Permissions::DOCUMENT_LOGO_EDIT,
+                Permissions::DOCUMENT_LOGO_ACTIVATE,
+                Permissions::DOCUMENT_LOGO_DELETE,
             ],
 
             /*
@@ -160,6 +186,19 @@ class RolePermissions
                 Permissions::SITIO_PUROK_CREATE,
                 Permissions::SITIO_PUROK_EDIT,
                 Permissions::SITIO_PUROK_DELETE,
+
+                Permissions::ANNOUNCEMENT_VIEW,
+                Permissions::ANNOUNCEMENT_CREATE,
+                Permissions::ANNOUNCEMENT_EDIT,
+                Permissions::ANNOUNCEMENT_PUBLISH,
+                Permissions::ANNOUNCEMENT_ARCHIVE,
+                Permissions::ANNOUNCEMENT_DELETE,
+
+                Permissions::DOCUMENT_LOGO_VIEW,
+                Permissions::DOCUMENT_LOGO_CREATE,
+                Permissions::DOCUMENT_LOGO_EDIT,
+                Permissions::DOCUMENT_LOGO_ACTIVATE,
+                Permissions::DOCUMENT_LOGO_DELETE,
             ],
 
             /*
@@ -203,6 +242,12 @@ class RolePermissions
                 Permissions::SITIO_PUROK_VIEW,
                 Permissions::SITIO_PUROK_CREATE,
                 Permissions::SITIO_PUROK_EDIT,
+
+                Permissions::DOCUMENT_LOGO_VIEW,
+                Permissions::DOCUMENT_LOGO_CREATE,
+                Permissions::DOCUMENT_LOGO_EDIT,
+                Permissions::DOCUMENT_LOGO_ACTIVATE,
+                Permissions::DOCUMENT_LOGO_DELETE,
             ],
 
             /*

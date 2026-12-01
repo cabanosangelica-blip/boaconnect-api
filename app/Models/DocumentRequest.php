@@ -37,6 +37,7 @@ class DocumentRequest extends Model implements Auditable
         'generated_at',
         'signed_at',
         'released_at',
+        'document_signing_date',
         'approved_by',
         'generated_by',
         'signed_by',
@@ -55,6 +56,7 @@ class DocumentRequest extends Model implements Auditable
             'generated_at' => 'datetime',
             'signed_at' => 'datetime',
             'released_at' => 'datetime',
+            'document_signing_date' => 'date',
         ];
     }
 

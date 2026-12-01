@@ -6,12 +6,19 @@ use App\Constants\Roles;
 use App\Enums\ComplaintStatus;
 use App\Enums\DocumentRequestStatus;
 use App\Enums\HighestEducationalAttainment;
+use App\Enums\CivilStatus;
+use App\Enums\BloodType;
+use App\Enums\GovtAssistinceProgram;
 use App\Models\Complaint;
 use App\Models\DocumentRequest;
+use App\Models\DocumentPayment;
 use App\Models\Household;
 use App\Models\Resident;
 use App\Models\ResidentSector;
+use App\Models\Sector;
 use App\Models\User;
+use App\Models\PrenatalRecord;
+use App\Models\ChildNutritionMonitoring;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -86,6 +93,10 @@ class DashboardService
                 $year
             );
 
+        $paymentCollectionQuery = DocumentPayment::query()
+            ->paid()
+            ->whereYear('paid_at', $year);
+
         /*
         |--------------------------------------------------------------------------
         | Monthly Queries
@@ -128,6 +139,11 @@ class DashboardService
                 'document_requests.requested_at',
                 $month
             );
+
+            $paymentCollectionQuery->whereMonth(
+                'paid_at',
+                $month
+            );
         }
 
         /*
@@ -166,6 +182,14 @@ class DashboardService
             $monthlyDocumentQuery->where(
                 'document_requests.barangay_id',
                 $barangayId
+            );
+
+            $paymentCollectionQuery->whereHas(
+                'documentRequest',
+                fn ($query) => $query->where(
+                    'barangay_id',
+                    $barangayId
+                )
             );
         }
 
@@ -211,11 +235,15 @@ class DashboardService
                     $month
                 ),
 
-            'document_requests' =>
+            'document_requests' => array_merge(
                 $this->documentRequestStatistics(
                     $documentQuery,
                     $monthlyDocumentQuery
                 ),
+                [
+                    'total_collections' => (float) $paymentCollectionQuery->sum('amount'),
+                ]
+            ),
         ];
     }
 
@@ -229,16 +257,19 @@ class DashboardService
         $query
     ): array {
 
+        $householdIds = (clone $query)->select('id');
+
         return [
 
-            'total' =>
-                (clone $query)->count(),
+            'total' => (clone $query)->count(),
 
-            'total_families' =>
-                (clone $query)->sum('no_of_family'),
+            'total_families' => (clone $query)->sum('no_of_family'),
 
-            'total_members' =>
-                (clone $query)->sum('no_of_hh_member'),
+            // 'total_members' => (clone $query)->sum('no_of_hh_member'),
+
+            'total_members' => Resident::query()
+                ->whereIn('household_id', $householdIds)
+                ->count(),
 
         ];
     }
@@ -257,6 +288,126 @@ class DashboardService
         $totalResidents =
             (clone $residentQuery)->count();
 
+        $currentYear = now()->year;
+
+        $prenatalMonitoringCount = PrenatalRecord::query()
+            ->whereYear('registration_date', $currentYear)
+            ->when(
+                $barangayId,
+                fn ($query) => $query->where('barangay_id', $barangayId)
+            )
+            ->count();
+
+        $childNutritionMonitoringCount = ChildNutritionMonitoring::query()
+            ->where('monitoring_year', $currentYear)
+            ->when(
+                $barangayId,
+                fn ($query) => $query->where('barangay_id', $barangayId)
+            )
+            ->count();
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | Prenatal Maternal Age Distribution
+        |--------------------------------------------------------------------------
+        */
+
+        $prenatalAgeCounts = [
+            'below_20' => 0,
+            '20_34' => 0,
+            '35_plus' => 0,
+        ];
+
+        $prenatalRecords = PrenatalRecord::query()
+            ->join(
+                'residents',
+                'residents.id',
+                '=',
+                'prenatal_records.resident_id'
+            )
+            ->whereYear('prenatal_records.registration_date', $currentYear)
+            ->whereNotNull('residents.date_of_birth')
+            ->whereNotNull('prenatal_records.registration_date')
+            ->when(
+                $barangayId,
+                fn ($query) => $query->where(
+                    'prenatal_records.barangay_id',
+                    $barangayId
+                )
+            )
+            ->get([
+                'residents.date_of_birth',
+                'prenatal_records.registration_date',
+            ]);
+
+        foreach ($prenatalRecords as $record) {
+            $age = \Carbon\Carbon::parse($record->date_of_birth)
+                ->diffInYears(
+                    \Carbon\Carbon::parse($record->registration_date)
+                );
+
+            if ($age < 20) {
+                $prenatalAgeCounts['below_20']++;
+            } elseif ($age <= 34) {
+                $prenatalAgeCounts['20_34']++;
+            } else {
+                $prenatalAgeCounts['35_plus']++;
+            }
+        }
+
+        $prenatalAgeStatistics = [
+            [
+                'key' => 'below_20',
+                'label' => 'Below 20',
+                'total' => $prenatalAgeCounts['below_20'],
+            ],
+            [
+                'key' => '20_34',
+                'label' => '20–34',
+                'total' => $prenatalAgeCounts['20_34'],
+            ],
+            [
+                'key' => '35_plus',
+                'label' => '35 and above',
+                'total' => $prenatalAgeCounts['35_plus'],
+            ],
+        ];
+
+        /*
+        |--------------------------------------------------------------------------
+        | Child Birthweight Distribution
+        |--------------------------------------------------------------------------
+        */
+
+        $birthweightCounts = ChildNutritionMonitoring::query()
+            ->where('monitoring_year', $currentYear)
+            ->whereNotNull('birthweight')
+            ->when(
+                $barangayId,
+                fn ($query) => $query->where('barangay_id', $barangayId)
+            )
+            ->selectRaw('
+                SUM(CASE WHEN birthweight < 2.5 THEN 1 ELSE 0 END)
+                    as low_birth_weight,
+                SUM(CASE WHEN birthweight >= 2.5 THEN 1 ELSE 0 END)
+                    as normal_birth_weight
+            ')
+            ->first();
+
+        $childBirthweightStatistics = [
+            [
+                'key' => 'low_birth_weight',
+                'label' => 'Low Birth Weight (< 2.5 kg)',
+                'total' => (int) ($birthweightCounts->low_birth_weight ?? 0),
+            ],
+            [
+                'key' => 'normal_birth_weight',
+                'label' => 'Normal Birth Weight (≥ 2.5 kg)',
+                'total' => (int) ($birthweightCounts->normal_birth_weight ?? 0),
+            ],
+        ];
+
         /*
         |--------------------------------------------------------------------------
         | Sector Statistics
@@ -264,45 +415,46 @@ class DashboardService
         */
 
         $sectorCounts = ResidentSector::query()
-
-            ->where('registered', true)
-
-            ->whereHas(
-                'resident',
-                function ($query) use ($barangayId) {
-
-                    $query->when(
-                        $barangayId,
-                        fn ($query) =>
-                            $query->where(
-                                'barangay_id',
-                                $barangayId
-                            )
-                    );
-
-                }
-            )
-
             ->join(
                 'sectors',
                 'sectors.id',
                 '=',
                 'resident_sectors.sector_id'
             )
-
+            ->where('sectors.is_active', true)
+            ->whereHas(
+                'resident',
+                function ($query) use ($barangayId) {
+                    $query->when(
+                        $barangayId,
+                        fn ($query) => $query->where(
+                            'barangay_id',
+                            $barangayId
+                        )
+                    );
+                }
+            )
             ->select(
                 'sectors.sector_code',
                 DB::raw(
                     'COUNT(DISTINCT resident_sectors.resident_id) as total'
                 )
             )
-
             ->groupBy('sectors.sector_code')
+            ->pluck('total', 'sectors.sector_code');
 
-            ->pluck(
-                'total',
-                'sectors.sector_code'
-            );
+        $sectorStatistics = Sector::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->get()
+            ->map(function ($sector) use ($sectorCounts) {
+                return [
+                    'sector_code' => $sector->sector_code,
+                    'sector' => $sector->sector,
+                    'total' => (int) ($sectorCounts[$sector->sector_code] ?? 0),
+                ];
+            })
+            ->values();
 
         /*
         |--------------------------------------------------------------------------
@@ -516,6 +668,129 @@ class DashboardService
 
         /*
         |--------------------------------------------------------------------------
+        | Civil Status Distribution
+        |--------------------------------------------------------------------------
+        */
+
+        $civilStatusCounts = (clone $residentQuery)
+            ->selectRaw("
+                CASE
+                    WHEN civil_status IS NULL OR TRIM(civil_status) = ''
+                        THEN 'not_specified'
+                    ELSE civil_status
+                END as status,
+                COUNT(*) as total
+            ")
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $civilStatuses = collect(CivilStatus::cases())
+            ->map(fn (CivilStatus $status) => [
+                'value' => $status->value,
+                'label' => $status->label(),
+                'total' => (int) ($civilStatusCounts[$status->value] ?? 0),
+            ])
+            ->push([
+                'value' => 'not_specified',
+                'label' => 'Not Specified',
+                'total' => (int) ($civilStatusCounts['not_specified'] ?? 0),
+            ])
+            ->values();
+
+        /*
+        |--------------------------------------------------------------------------
+        | Blood Type Distribution
+        |--------------------------------------------------------------------------
+        */
+
+        $bloodTypeCounts = (clone $residentQuery)
+            ->selectRaw("
+                CASE
+                    WHEN blood_type IS NULL OR TRIM(blood_type) = ''
+                        THEN 'not_specified'
+                    ELSE blood_type
+                END as blood_type,
+                COUNT(*) as total
+            ")
+            ->groupBy('blood_type')
+            ->pluck('total', 'blood_type');
+
+        $bloodTypes = collect(BloodType::cases())
+            ->map(fn (BloodType $type) => [
+                'value' => $type->value,
+                'label' => $type->label(),
+                'total' => (int) ($bloodTypeCounts[$type->value] ?? 0),
+            ])
+            ->push([
+                'value' => 'not_specified',
+                'label' => 'Not Specified',
+                'total' => (int) ($bloodTypeCounts['not_specified'] ?? 0),
+            ])
+            ->values();
+
+        /*
+        |--------------------------------------------------------------------------
+        | Voter Information
+        |--------------------------------------------------------------------------
+        */
+
+        $voterCounts = (clone $residentQuery)
+            ->selectRaw("
+                CASE
+                    WHEN registered_voter = 1 THEN 'registered'
+                    ELSE 'not_registered'
+                END as voter_status,
+                COUNT(*) as total
+            ")
+            ->groupBy('voter_status')
+            ->pluck('total', 'voter_status');
+
+        $voterInformation = [
+            [
+                'key' => 'registered',
+                'label' => 'Registered',
+                'total' => (int) ($voterCounts['registered'] ?? 0),
+            ],
+            [
+                'key' => 'not_registered',
+                'label' => 'Non-registered',
+                'total' => (int) ($voterCounts['not_registered'] ?? 0),
+            ],
+        ];
+
+        /*
+        |--------------------------------------------------------------------------
+        | Government Assistance Distribution
+        |--------------------------------------------------------------------------
+        */
+
+        $governmentAssistanceCounts = (clone $residentQuery)
+            ->selectRaw("
+                CASE
+                    WHEN govt_asst_progam IS NULL OR TRIM(govt_asst_progam) = ''
+                        THEN 'not_specified'
+                    ELSE govt_asst_progam
+                END as program,
+                COUNT(*) as total
+            ")
+            ->groupBy('program')
+            ->pluck('total', 'program');
+
+        $governmentAssistance = collect(GovtAssistinceProgram::cases())
+            ->map(fn (GovtAssistinceProgram $program) => [
+                'value' => $program->value,
+                'label' => $program->label(),
+                'total' => (int) ($governmentAssistanceCounts[$program->value] ?? 0),
+            ])
+            ->push([
+                'value' => 'not_specified',
+                'label' => 'Not Specified',
+                'total' => (int) ($governmentAssistanceCounts['not_specified'] ?? 0),
+            ])
+            ->values();
+
+        /*
+        |--------------------------------------------------------------------------
         | Ethnicity Distribution
         |--------------------------------------------------------------------------
         */
@@ -568,8 +843,7 @@ class DashboardService
 
         return [
 
-            'total' =>
-                $totalResidents,
+            'total' => $totalResidents,
 
             'sex' => [
 
@@ -585,52 +859,18 @@ class DashboardService
 
             ],
 
-            'age_groups' =>
-                $ageStatistics,
-
-            'sectors' => [
-
-                'employed' =>
-                    (int) (
-                        $sectorCounts['employed'] ?? 0
-                    ),
-
-                'unemployed' =>
-                    (int) (
-                        $sectorCounts['unemployed'] ?? 0
-                    ),
-
-                'senior_citizen' =>
-                    (int) (
-                        $sectorCounts['senior_citizen'] ?? 0
-                    ),
-
-                'pwd' =>
-                    (int) (
-                        $sectorCounts['pwd'] ?? 0
-                    ),
-
-                'indigenous' =>
-                    (int) (
-                        $sectorCounts['indigenous'] ?? 0
-                    ),
-
-                'student' =>
-                    (int) (
-                        $sectorCounts['student'] ?? 0
-                    ),
-
-                'solo_parent' =>
-                    (int) (
-                        $sectorCounts['solo_parent'] ?? 0
-                    ),
-
-            ],
-
-            'educational_attainment' =>
-                $educationalAttainment,
-
+            'age_groups' => $ageStatistics,
+            'sectors' => $sectorStatistics,
+            'educational_attainment' => $educationalAttainment,
             'ethnicities' => $ethnicities,
+            'prenatal_monitoring' => $prenatalMonitoringCount,
+            'prenatal_age_groups' => $prenatalAgeStatistics,
+            'child_nutrition_monitoring' => $childNutritionMonitoringCount,
+            'child_birthweight_groups' => $childBirthweightStatistics,
+            'civil_statuses' => $civilStatuses,
+            'blood_types' => $bloodTypes,
+            'voter_information' => $voterInformation,
+            'government_assistance' => $governmentAssistance,
 
         ];
     }
