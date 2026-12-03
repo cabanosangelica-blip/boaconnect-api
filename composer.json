@@ -16,6 +16,7 @@
         "owen-it/laravel-auditing": "^14.0",
         "phpoffice/phpspreadsheet": "^5.9",
         "spatie/laravel-permission": "^8.0",
+        "thiagoalessio/tesseract_ocr": "^2.13",
         "web3p/ethereum-tx": "^0.4.3"
     },
     "require-dev": {

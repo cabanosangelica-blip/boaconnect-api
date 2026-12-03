@@ -17,3 +17,7 @@ Pagawa na daw po niyan Sir hangang martes, gapa UAT na po kasi kami sa LGU.
 Tsaka po pala sa Sir, Yung sa SMS, Nag search po Kasi kami ng API na nagabigay ng libreng credits ayyyy Yung sa Phil SMS po ay nagabigay daw po ng 5 free credits or pwede daw Naman po gumawa ng mock OTP, Yung po Kasi yung gusto den ng resident na magkano function den Yung SMS, Kasi karamihan po sa kanila ay  walang email, kahit Yung naunang feature na sinend ko sa inyo muna gawin niyo, Saka na po pagkatapos Yung sa SMS
 
 Tsaka po pala Sir Yung sa mga maga walk in na makuha ng document, (para po sa mga ayaw gumamit ng app) feature po na a encode na lang ni Sec Yung information ni Resident na naga request then after po non is maga generate ng document Yung system para maprint at mapirmahan ni kap
+
+
+php artisan db:seed --class=PermissionSeeder
+php artisan db:seed --class=RolePermissionSeeder

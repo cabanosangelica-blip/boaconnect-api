@@ -31,6 +31,7 @@ use App\Models\SitioPurok;
 use App\Models\Ethnicity;
 use App\Models\Role;
 use App\Models\Sector;
+use App\Models\ReportType;
 
 class OptionController extends Controller
 {
@@ -169,5 +170,19 @@ class OptionController extends Controller
             ]);
 
         return response()->json($officialPositions);
+    }
+
+    public function getReportTypes()
+    {
+        $reportTypes = ReportType::query()
+            ->where('is_active', true)
+            ->orderBy('report_type')
+            ->get()
+            ->map(fn ($reportType) => [
+                'value' => $reportType->id,
+                'name' => $reportType->report_type,
+            ]);
+
+        return response()->json($reportTypes);
     }
 }

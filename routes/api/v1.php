@@ -61,6 +61,8 @@ use App\Http\Controllers\Api\PaymentCollectionController;
 use App\Http\Controllers\Api\PrivacyNoticeController;
 use App\Http\Controllers\Api\ResidentProfilePrintController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\ReportTypeController;
+use App\Http\Controllers\Api\ReportSubmissionController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -159,6 +161,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // Route::get('/sectors', 'getSectors');
         Route::get('/complaint-types', 'getComplaintTypes');
         Route::get('/official-positions', 'getOfficialPositions');
+        Route::get('/report-types', 'getReportTypes');
     });
 
     Route::prefix('onboarding')
@@ -267,6 +270,9 @@ Route::middleware(['auth:sanctum', 'onboarding.complete'])->group(function () {
 
     /* Ethnicities */
     Route::apiResource('ethnicities', EthnicityController::class);
+
+    /* Report Types */
+    Route::apiResource('report-types', ReportTypeController::class);
 
     Route::get('document-types/available', [DocumentTypeController::class, 'available']);
     // ->middleware('permission:' . Permissions::MY_REQUEST_CREATE)
@@ -894,6 +900,57 @@ Route::middleware(['auth:sanctum', 'onboarding.complete'])->group(function () {
             Route::get('/{id}', 'show');
         });
 
+        // Report Submission Management
+        Route::middleware('permission:report_submissions.view')->group(function () {
+            Route::get(
+                'report-submissions',
+                [ReportSubmissionController::class, 'index']
+            );
+
+            Route::get(
+                'report-submissions/{submission}',
+                [ReportSubmissionController::class, 'show']
+            );
+
+            Route::get(
+                'report-submissions/{submission}/versions/{version}/file',
+                [ReportSubmissionController::class, 'file']
+            )->name('report-submissions.versions.file');
+        });
+
+        Route::middleware('permission:report_submissions.create')->group(function () {
+            Route::post(
+                'report-submissions',
+                [ReportSubmissionController::class, 'store']
+            );
+
+            Route::post(
+                'report-submissions/{submission}/resubmit',
+                [ReportSubmissionController::class, 'resubmit']
+            );
+            Route::put(
+                'report-submissions/{submission}',
+                [ReportSubmissionController::class, 'update']
+            );
+
+            Route::delete(
+                'report-submissions/{submission}',
+                [ReportSubmissionController::class, 'destroy']
+            );
+        });
+
+        Route::middleware('permission:report_submissions.review')->group(function () {
+            Route::post(
+                'report-submissions/{submission}/start-review',
+                [ReportSubmissionController::class, 'startReview']
+            );
+
+            Route::post(
+                'report-submissions/{submission}/review',
+                [ReportSubmissionController::class, 'review']
+            );
+        });
+
     // Announcement Management
     Route::middleware('permission:announcements.view')->group(function () {
         Route::get('announcements', [AnnouncementController::class, 'index']);
@@ -1293,6 +1350,14 @@ Route::get(
         'show',
     ]
 )->name('document-verification.show');
+
+Route::post(
+    '/document-verification/{uuid}/compare',
+    [
+        DocumentVerificationController::class,
+        'compare',
+    ]
+)->name('document-verification.compare');
 
 // PayMongo Webhook
 Route::post('/payments/paymongo/webhook', [PayMongoWebhookController::class, 'handle']);

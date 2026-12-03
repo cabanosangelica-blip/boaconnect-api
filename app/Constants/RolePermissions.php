@@ -95,6 +95,9 @@ class RolePermissions
                 Permissions::DOCUMENT_LOGO_EDIT,
                 Permissions::DOCUMENT_LOGO_ACTIVATE,
                 Permissions::DOCUMENT_LOGO_DELETE,
+
+                Permissions::REPORT_SUBMISSION_VIEW,
+                Permissions::REPORT_SUBMISSION_REVIEW,
             ],
 
             /*
@@ -199,6 +202,9 @@ class RolePermissions
                 Permissions::DOCUMENT_LOGO_EDIT,
                 Permissions::DOCUMENT_LOGO_ACTIVATE,
                 Permissions::DOCUMENT_LOGO_DELETE,
+
+                Permissions::REPORT_SUBMISSION_VIEW,
+                Permissions::REPORT_SUBMISSION_CREATE,
             ],
 
             /*
@@ -248,6 +254,9 @@ class RolePermissions
                 Permissions::DOCUMENT_LOGO_EDIT,
                 Permissions::DOCUMENT_LOGO_ACTIVATE,
                 Permissions::DOCUMENT_LOGO_DELETE,
+
+                Permissions::REPORT_SUBMISSION_VIEW,
+                Permissions::REPORT_SUBMISSION_CREATE,
             ],
 
             /*
@@ -283,6 +292,9 @@ class RolePermissions
                 Permissions::DASHBOARD_VIEW,
 
                 Permissions::PAYMENT_COLLECTION_VIEW,
+
+                Permissions::REPORT_SUBMISSION_VIEW,
+                Permissions::REPORT_SUBMISSION_CREATE,
             ],
 
             /*

@@ -35,6 +35,9 @@ class DocumentVerificationService
             ->with([
                 'documentRequest.documentType',
                 'documentRequest.barangay',
+                'documentRequest.resident',
+                'documentRequest.requestedFor',
+                'documentRequest.fields.documentTypeField',
             ])
             ->where('uuid', $uuid)
             ->first();
@@ -106,19 +109,66 @@ class DocumentVerificationService
             ];
         }
 
+        $blockchain = $this->verifyBlockchain($file);
+
+        $integrityFailed =
+            $blockchain['status'] === 'mismatch';
+
+        $recipient =
+            $request->requestedFor ?? $request->resident;
+
         return [
-            'valid' => true,
-            'status' => 'VALID',
-            'message' =>
-                'This document is valid and was issued by the barangay.',
+            'valid' => ! $integrityFailed,
+
+            'status' => $integrityFailed
+                ? 'INTEGRITY_MISMATCH'
+                : 'VALID',
+
+            'message' => $integrityFailed
+                ? 'The integrity of this document could not be verified. It may have been altered.'
+                : (
+                    $blockchain['status'] === 'verified'
+                        ? 'This document was officially issued by the barangay and its integrity has been verified through blockchain.'
+                        : 'An official issuance record was found, but blockchain verification is not currently confirmed.'
+                ),
+
             'document' => [
                 'type' => $request->documentType?->name,
-                'document_number' => $request->request_no,
-                'issued_at' => $request->released_at,
+
+                'document_number' => $request->document_no
+                    ?? $request->request_no,
+
+                'recipient' => $recipient?->full_name,
+                'purpose' => $request->purpose,
+
+                // 'issued_at' => $request->released_at,
+                'issued_at' => $request->document_signing_date,
+
                 'barangay' => $request->barangay?->barangay,
-                'delivery_method' => $request->delivery_method,
+
+                'delivery_method' => $request->delivery_method?->value,
+
+                'fields' => $request->fields
+                    ->sortBy(
+                        fn ($field) =>
+                            $field->documentTypeField?->sort_order ?? 0
+                    )
+                    ->values()
+                    ->map(
+                        fn ($field) => [
+                            'name' =>
+                                $field->documentTypeField?->name,
+
+                            'field_key' =>
+                                $field->documentTypeField?->field_key,
+
+                            'display_value' =>
+                                $field->display_value,
+                        ]
+                    ),
             ],
-            'blockchain' => $this->verifyBlockchain($file),
+
+            'blockchain' => $blockchain,
         ];
     }
 

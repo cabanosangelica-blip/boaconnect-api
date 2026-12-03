@@ -118,17 +118,17 @@ class Permissions
     public const ANNOUNCEMENT_ARCHIVE = 'announcements.archive';
     public const ANNOUNCEMENT_DELETE = 'announcements.delete';
 
-    /*
-    |--------------------------------------------------------------------------
-    | Document Logo Management
-    |--------------------------------------------------------------------------
-    */
-
+    // Document Logo Management
     public const DOCUMENT_LOGO_VIEW = 'document_logo.view';
     public const DOCUMENT_LOGO_CREATE = 'document_logo.create';
     public const DOCUMENT_LOGO_EDIT = 'document_logo.edit';
     public const DOCUMENT_LOGO_ACTIVATE = 'document_logo.activate';
     public const DOCUMENT_LOGO_DELETE = 'document_logo.delete';
+
+    // Report Submission Permissions
+    public const REPORT_SUBMISSION_VIEW = 'report_submissions.view';
+    public const REPORT_SUBMISSION_CREATE = 'report_submissions.create';
+    public const REPORT_SUBMISSION_REVIEW = 'report_submissions.review';
 
     public static function all(): array
     {
